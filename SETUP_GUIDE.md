@@ -74,6 +74,8 @@ Change the folder name in Settings → Download location. (Android only allows t
 | Package version warnings | `npx expo install --fix` |
 | YouTube link fails / few formats | Update yt-dlp; try the advanced argument above. See MEMORY_CONTEXT.md "Known limitations". |
 | `Cannot find module 'babel-preset-expo'` or npm says "up to date" after replacing code | Stale install. Run: `Remove-Item -Recurse -Force node_modules, package-lock.json, .expo -ErrorAction SilentlyContinue; npm install; npx expo install --fix` |
+| `Service Unavailable` / `GraphQL request failed` from eas | Expo's servers are down or busy. Check https://status.expo.dev, wait a few minutes, run the command again. Not a project error. |
+| EAS install step fails after changing package.json | Run `npm install` locally, then `git add . ; git commit -m "deps"` so `package-lock.json` matches. |
 | Build fails at "Bundle JavaScript" | On your PC run `npx expo export --platform android`. It runs the same bundling step in seconds and prints the exact error. |
 | Gradle fails at `compileReleaseKotlin` | In the EAS log open the **Run gradlew** phase, use the log search for `e: file` and copy those lines (lines starting `w:` are only warnings). |
 | Build fails (other) | Open the build log link, copy the first red error, send it to me. |

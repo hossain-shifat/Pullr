@@ -1,5 +1,5 @@
 // Config plugin: yt-dlp/ffmpeg native libs must be extracted to disk to be executable.
-const { withGradleProperties, withAppBuildGradle } = require('@expo/config-plugins');
+const { withGradleProperties, withAppBuildGradle } = require('expo/config-plugins');
 
 module.exports = function withPullrEngine(config) {
   // Expo's template reads this property into packagingOptions.jniLibs.useLegacyPackaging.
@@ -19,7 +19,7 @@ module.exports = function withPullrEngine(config) {
     if (!c.modResults.contents.includes(marker)) {
       c.modResults.contents = c.modResults.contents.replace(
         /android\s*\{/,
-        `android {\n    ${marker}\n    packagingOptions {\n        jniLibs {\n            useLegacyPackaging = true\n        }\n    }`
+        `android {\n    ${marker}\n    packagingOptions {\n        jniLibs {\n            useLegacyPackaging = true\n            pickFirsts.add('**/libc++_shared.so')\n        }\n        resources {\n            pickFirsts.add('META-INF/versions/9/OSGI-INF/MANIFEST.MF')\n            pickFirsts.add('META-INF/*.kotlin_module')\n        }\n    }`
       );
     }
     return c;

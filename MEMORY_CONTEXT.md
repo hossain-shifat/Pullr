@@ -80,6 +80,15 @@ Internet is used only to talk to the media platforms themselves (yt-dlp) and to 
 - NOT done: compile Kotlin, APK build, device run, UI pixel compare, real yt-dlp downloads.
 
 ## Build log
+### v2.0.4 — build 8 (full pre-flight review instead of fixing one error at a time)
+- Verified against sources: library call shape `execute(request, processId, callback: (Float, Long, String))` (current sample app) and Expo `AsyncFunction(..) Coroutine {}` syntax (Expo docs). README Java snippet for the library is outdated (2-arg callback).
+- `update` now uses reflection for `UpdateChannel` (no compile-time dependency on its type layout).
+- Config plugin: `expo/config-plugins` import; `pickFirsts` for `libc++_shared.so`, `META-INF/versions/9/OSGI-INF/MANIFEST.MF`, `*.kotlin_module` (typical duplicate-merge failures).
+- Removed `expo-dev-client` (not needed for the standalone preview APK; removes dev launcher + extra compile). `npm start` is plain `expo start`.
+- Whole Kotlin file reviewed line by line; still NOT compiled (no Android SDK in sandbox).
+- NOTE: package.json changed -> run `npm install` locally and commit `package-lock.json` before `eas build` (EAS installs from the lockfile).
+- EAS error "Service Unavailable / GraphQL request failed" = Expo backend outage, retry later (status.expo.dev).
+
 ### v2.0.3 — build 7
 - EAS: JS bundle OK; Gradle failed at `:pullr-engine:compileReleaseKotlin` (first real Kotlin compile; the pasted log showed only expo-dev-menu warnings, not the `e:` lines).
 - Pre-emptive fixes: service uses framework `Notification.Builder` (no androidx dependency); zero-arg `Coroutine {}` form; removed API-level branches (minSdk 29). Still unconfirmed: library API assumptions. Need the `e: file:///...PullrEngineModule.kt:LINE:COL` lines if it fails again.

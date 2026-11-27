@@ -92,13 +92,16 @@ class PullrEngineModule : Module() {
       try { YoutubeDL.getInstance().destroyProcessById(id) } catch (e: Exception) { false }
     }
 
+    // Reflection keeps compilation independent of the library's UpdateChannel type layout.
     AsyncFunction("update") Coroutine { channel: String ->
       withContext(Dispatchers.IO) {
         try {
-          val ch = if (channel == "nightly") YoutubeDL.UpdateChannel.NIGHTLY else YoutubeDL.UpdateChannel.STABLE
-          YoutubeDL.getInstance().updateYoutubeDL(ctx, ch)?.toString() ?: "UNKNOWN"
+          val ydl = YoutubeDL.getInstance()
+          val value = updateChannelValue(if (channel == "nightly") "NIGHTLY" else "STABLE")
+          val m = ydl.javaClass.methods.first { it.name == "updateYoutubeDL" && it.parameterTypes.size == 2 }
+          m.invoke(ydl, ctx, value)?.toString() ?: "UNKNOWN"
         } catch (e: Exception) {
-          throw CodedException("UPDATE_FAILED", e.message ?: "update failed", e)
+          throw CodedException("UPDATE_FAILED", (e.cause?.message ?: e.message ?: "update failed").takeLast(500), e)
         }
       }
     }
@@ -205,6 +208,15 @@ class PullrEngineModule : Module() {
       Unit
     }
     Function("stopKeepAlive") { ctx.stopService(Intent(ctx, PullrKeepAliveService::class.java)) }
+  }
+
+  private fun updateChannelValue(name: String): Any {
+    val base = "com.yausername.youtubedl_android.YoutubeDL\$UpdateChannel"
+    return try {
+      Class.forName("$base\$$name").getField("INSTANCE").get(null)!!
+    } catch (e: Exception) {
+      Class.forName(base).getField(name).get(null)!!
+    }
   }
 
   private fun displayName(uri: Uri): String? =
