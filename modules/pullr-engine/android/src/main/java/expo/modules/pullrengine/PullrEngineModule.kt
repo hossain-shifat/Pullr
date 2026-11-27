@@ -4,7 +4,6 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.os.Environment
 import android.os.StatFs
 import android.provider.MediaStore
@@ -35,7 +34,7 @@ class PullrEngineModule : Module() {
     Events("onProgress")
 
     // Unpacks bundled python/yt-dlp/ffmpeg on first run, then is a cheap no-op.
-    AsyncFunction("init") Coroutine { ->
+    AsyncFunction("init") Coroutine {
       withContext(Dispatchers.IO) {
         if (!ready) {
           try {
@@ -202,7 +201,8 @@ class PullrEngineModule : Module() {
     // ---- keep process alive while downloading ----
     Function("startKeepAlive") { text: String ->
       val i = Intent(ctx, PullrKeepAliveService::class.java).putExtra("text", text)
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ctx.startForegroundService(i) else ctx.startService(i)
+      ctx.startForegroundService(i)
+      Unit
     }
     Function("stopKeepAlive") { ctx.stopService(Intent(ctx, PullrKeepAliveService::class.java)) }
   }

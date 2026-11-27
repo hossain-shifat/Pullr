@@ -80,6 +80,10 @@ Internet is used only to talk to the media platforms themselves (yt-dlp) and to 
 - NOT done: compile Kotlin, APK build, device run, UI pixel compare, real yt-dlp downloads.
 
 ## Build log
+### v2.0.3 — build 7
+- EAS: JS bundle OK; Gradle failed at `:pullr-engine:compileReleaseKotlin` (first real Kotlin compile; the pasted log showed only expo-dev-menu warnings, not the `e:` lines).
+- Pre-emptive fixes: service uses framework `Notification.Builder` (no androidx dependency); zero-arg `Coroutine {}` form; removed API-level branches (minSdk 29). Still unconfirmed: library API assumptions. Need the `e: file:///...PullrEngineModule.kt:LINE:COL` lines if it fails again.
+
 ### v2.0.2 — build 6
 - Added `babel-preset-expo` to devDependencies (Metro failed: Cannot find module 'babel-preset-expo' after user replaced project files but kept stale node_modules/package-lock). Setup guide: clean reinstall command.
 
