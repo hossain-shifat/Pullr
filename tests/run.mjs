@@ -1,0 +1,187 @@
+import './loader.mjs';
+import assert from 'node:assert/strict';
+import fsp from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { DatabaseSync } from 'node:sqlite';
+
+const { createLocalEngine } = await import('../src/engine/localEngine.js');
+const { buildOptions } = await import('../src/engine/lib/formats.js');
+const { buildCanonical, toMatroskaXml, msToTimecode } = await import('../src/engine/lib/chapters.js');
+const { parseUrlLite } = await import('../src/engine/lib/urlCheck.js');
+const { classifyYtdlpError } = await import('../src/engine/lib/errors.js');
+const { safeName } = await import('../src/engine/lib/names.js');
+const { parseFfmpegInfo } = await import('../src/engine/lib/ffmpegParse.js');
+const { validatePatch, parseExtraArgs } = await import('../src/engine/lib/settings.js');
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const exec = (bin, args) => new Promise((res) => { const p = spawn(bin, args); let err = ''; p.stderr.on('data', (d) => (err += d)); p.on('close', (code) => res({ exitCode: code, stderr: err })); p.on('error', () => res({ exitCode: -1, stderr: 'spawn error' })); });
+
+// ---------- pure-logic tests ----------
+const info = { duration: 12, formats: [
+  { format_id: '251', ext: 'webm', acodec: 'opus', vcodec: 'none', abr: 160, filesize: 21e6, audio_ext: 'webm' },
+  { format_id: '140', ext: 'm4a', acodec: 'mp4a.40.2', vcodec: 'none', abr: 128, filesize: 17e6, audio_ext: 'm4a' },
+  { format_id: '249', ext: 'webm', acodec: 'opus', vcodec: 'none', abr: 70, audio_ext: 'webm' },
+  { format_id: '271', ext: 'webm', vcodec: 'vp9', acodec: 'none', height: 1440, fps: 60, tbr: 9000, filesize: 590e6 },
+  { format_id: '137', ext: 'mp4', vcodec: 'avc1.640028', acodec: 'none', height: 1080, fps: 30, tbr: 4000, filesize: 224e6 },
+  { format_id: '18', ext: 'mp4', vcodec: 'avc1.42001E', acodec: 'mp4a.40.2', height: 360, fps: 30, tbr: 500, filesize: 38e6 },
+]};
+const o = buildOptions(info);
+assert.deepEqual(o.video.map((v) => v.height), [1440, 1080, 360]);
+assert.equal(o.audio[2].size, null);
+assert.deepEqual(o.video.find((v) => v.height === 1080).parts, [224e6, 17e6]);
+assert.ok(buildOptions(info, { defaultFormat: 'mkv' }).video.every((v) => v.container === 'MKV'));
+const c = buildCanonical({ duration: 100, chapters: [{ title: 'B', start_time: 40, end_time: 80 }, { title: '', start_time: 0 }, { title: 'dup', start_time: 40 }, { title: 'late', start_time: 500 }] });
+assert.equal(c.chapters.length, 2); assert.equal(c.chapters[0].title, 'Chapter 1');
+assert.equal(buildCanonical({ duration: 9, chapters: [] }), null);
+assert.equal(buildCanonical({ duration: 600, description: 'x\n0:00 A\n1:05 B\n9:59 C' }).chapters[1].startTime, 65);
+assert.equal(msToTimecode(3725.5), '01:02:05.500000000');
+assert.ok(toMatroskaXml({ ...c, chapters: [{ ...c.chapters[0], title: 'A & <B>' }] }).includes('A &amp; &lt;B&gt;'));
+for (const bad of ['http://localhost/x', 'http://127.0.0.1/', 'http://192.168.1.1/', 'file:///x', 'https://u:p@a.com', 'nope']) assert.throws(() => parseUrlLite(bad), bad);
+assert.ok(parseUrlLite('https://youtu.be/abc'));
+assert.equal(classifyYtdlpError('ERROR: Private video'), 'VIDEO_PRIVATE');
+assert.equal(classifyYtdlpError("Sign in to confirm you're not a bot"), 'BOT_CHECK');
+assert.equal(safeName('../../etc/passwd'), 'etc passwd'); assert.equal(safeName('CON'), 'download');
+assert.throws(() => validatePatch({ extraArgs: '--exec rm' }));
+assert.throws(() => validatePatch({ folderName: '../x' }));
+assert.deepEqual(parseExtraArgs('--extractor-args youtube:player_client=android_vr --no-check-certificates'), { flags: ['--no-check-certificates'], opts: { '--extractor-args': 'youtube:player_client=android_vr' } });
+console.log('logic tests OK');
+
+// ---------- engine integration test (real ffmpeg + real SQLite, fake yt-dlp/MediaStore) ----------
+const root = await fsp.mkdtemp(path.join(os.tmpdir(), 'pullr-e2e-'));
+const media = path.join(root, 'MediaStore'); await fsp.mkdir(media, { recursive: true });
+const dbFile = path.join(root, 'pullr.sqlite');
+
+const FAKE_INFO = { id: 'abc123', title: 'Silent: Home/Server?', extractor_key: 'Youtube', uploader: 'Tech Workshop', duration: 12, thumbnail: 'https://x/t.jpg', view_count: 5,
+  chapters: [{ title: 'Introduction', start_time: 0, end_time: 4 }, { title: 'Hardware & "Overview"', start_time: 4, end_time: 8 }, { title: 'Final verdict', start_time: 8, end_time: 12 }],
+  formats: [
+    { format_id: '140', ext: 'm4a', acodec: 'mp4a.40.2', vcodec: 'none', abr: 128, filesize: 2e6, audio_ext: 'm4a' },
+    { format_id: '251', ext: 'webm', acodec: 'opus', vcodec: 'none', abr: 160, filesize: 3e6, audio_ext: 'webm' },
+    { format_id: '137', ext: 'mp4', vcodec: 'avc1.640028', acodec: 'none', height: 1080, fps: 30, tbr: 4000, filesize: 8e6 },
+    { format_id: '271', ext: 'webm', vcodec: 'vp9', acodec: 'none', height: 1440, fps: 60, tbr: 9000, filesize: 9e6 },
+  ] };
+
+function makeNative({ slow = false } = {}) {
+  let listener = () => {}; const aborted = new Set();
+  return {
+    calls: [],
+    init: async () => true,
+    extract: async () => JSON.stringify(FAKE_INFO),
+    addProgressListener: (cb) => { listener = cb; },
+    hasFfmpeg: () => true,
+    storage: async () => ({ free: 50e9, total: 100e9 }),
+    startKeepAlive() { this.calls.push('keepalive'); }, stopKeepAlive() { this.calls.push('stopkeepalive'); },
+    cancel(id) { aborted.add(id); return true; },
+    async download(id, url, flags, opts) {
+      aborted.delete(id);
+      const outTpl = opts['-o']; const ext = opts['--merge-output-format'] || 'm4a';
+      const out = outTpl.replace('%(ext)s', ext);
+      listener({ id, progress: 0, eta: 5, line: '[download] Destination: video.f137.mp4' });
+      for (const p of [10, 50, 100]) { if (slow) await sleep(150); if (aborted.has(id)) throw new Error('process destroyed'); listener({ id, progress: p, eta: 3, line: `[download]  ${p}.0% of ~ 8.00MiB at 2.00MiB/s ETA 00:03` }); }
+      listener({ id, progress: 0, eta: 0, line: '[download] Destination: audio.f140.m4a' });
+      listener({ id, progress: 100, eta: 0, line: '[download] 100.0% of 2.00MiB at 1.00MiB/s ETA 00:00' });
+      if (ext === 'm4a') listener({ id, progress: 100, eta: 0, line: '[Merger] n/a' });
+      const args = ext === 'mp4' || ext === 'mkv'
+        ? ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=15:duration=12', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=12', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', out]
+        : ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=12', '-c:a', 'aac', out];
+      const r = await exec('ffmpeg', args); if (r.exitCode !== 0) throw new Error('fake ffmpeg failed ' + r.stderr);
+      return { exitCode: 0, out: '', err: '' };
+    },
+    runFfmpeg: (args) => exec('ffmpeg', args),
+    hasQuickTimeChapterTrack(p) { return fsSyncHas(p); },
+    async publish(src, name, mime, kind, folder) {
+      const dir = path.join(media, kind === 'video' ? 'Movies' : 'Music', folder); await fsp.mkdir(dir, { recursive: true });
+      let dest = path.join(dir, name); let i = 2; while (await fsp.stat(dest).then(() => true, () => false)) dest = path.join(dir, name.replace(/(\.\w+)$/, ` (${i++})$1`));
+      await fsp.copyFile(src, dest); const st = await fsp.stat(dest); return { uri: 'file://' + dest, size: st.size, displayName: path.basename(dest) };
+    },
+    // MediaStore keeps the content URI stable across rename; emulate with an alias map.
+    mediaExists: (u) => fsSyncExists(realPath(u)),
+    mediaRename(u, n) { const p = realPath(u); const d = path.join(path.dirname(p), n); fsSyncRename(p, d); aliases.set(u, d); return n; },
+    mediaDelete(u) { return fsSyncRm(realPath(u)); },
+  };
+}
+import { existsSync, renameSync, rmSync, readFileSync } from 'node:fs';
+const aliases = new Map();
+const realPath = (u) => aliases.get(u) || u.replace('file://', '');
+const fsSyncExists = existsSync; const fsSyncRename = renameSync; const fsSyncRm = (p) => { rmSync(p, { force: true }); return true; };
+const fsSyncHas = (p) => { const b = readFileSync(p); return b.includes('tref') && b.includes('chap') && b.includes('gmhd'); };
+
+function makeEngine(native) {
+  const db = new DatabaseSync(dbFile);
+  const sql = { exec: async (s) => db.exec(s), run: async (s, p = []) => db.prepare(s).run(...p), all: async (s, p = []) => db.prepare(s).all(...p) };
+  const tmpRoot = path.join(root, 'tmp') + '/';
+  const fs = {
+    tmpRoot,
+    mkdir: (p) => fsp.mkdir(p, { recursive: true }), readDir: (p) => fsp.readdir(p).catch(() => []),
+    size: async (p) => (await fsp.stat(p)).size, write: (p, t) => fsp.writeFile(p, t), remove: (p) => fsp.rm(p, { recursive: true, force: true }),
+  };
+  return { engine: createLocalEngine({ native, fs, sql, uuid: () => crypto.randomUUID() }), db };
+}
+async function waitFor(engine, id, statuses, ms = 20000) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    const l = await engine.listDownloads(); const j = [...l.active, ...l.completed].find((x) => x.id === id);
+    if (j && statuses.includes(j.status)) return j; await sleep(100);
+  }
+  throw new Error('timeout waiting ' + statuses);
+}
+
+const native = makeNative();
+let { engine, db } = makeEngine(native);
+const ex = await engine.extract('https://youtu.be/abc123');
+assert.equal(ex.platform, 'YouTube'); assert.equal(ex.chapters.count, 3);
+const mp4 = ex.options.video.find((v) => v.container === 'MP4'); const mkv = ex.options.video.find((v) => v.container === 'MKV');
+assert.ok(mp4 && mkv && ex.options.audio.length === 2);
+
+// MP4 with QuickTime chapter track
+let j = await engine.createDownload('https://youtu.be/abc123', mp4.id);
+j = await waitFor(engine, j.id, ['completed', 'failed']);
+assert.equal(j.status, 'completed', JSON.stringify(j.error));
+assert.equal(j.chapters.status, 'verified'); assert.equal(j.chapters.qtTrack, true);
+assert.ok(j.fileSize > 0 && j.hasFile && j.contentUri.includes('Movies/Pullr'));
+assert.ok(j.displayName.endsWith('.mp4') && !/[\/?:]/.test(j.displayName));
+const mp4Id = j.id;
+console.log('MP4 job:', j.displayName, j.chapters.message);
+
+// MKV native chapters
+let k = await engine.createDownload('https://youtu.be/abc123', mkv.id);
+k = await waitFor(engine, k.id, ['completed', 'failed']);
+assert.equal(k.status, 'completed'); assert.equal(k.chapters.status, 'verified');
+console.log('MKV job:', k.displayName, k.chapters.message);
+
+// Audio: no chapters
+let a = await engine.createDownload('https://youtu.be/abc123', ex.options.audio[0].id);
+a = await waitFor(engine, a.id, ['completed', 'failed']);
+assert.equal(a.status, 'completed'); assert.equal(a.chapters.status, 'none'); assert.ok(a.contentUri.includes('Music/Pullr'));
+
+// Persistence: new engine instance + same SQLite file => history recovered
+({ engine, db } = makeEngine(makeNative()));
+const l2 = await engine.listDownloads();
+assert.equal(l2.completed.length, 3); assert.equal(l2.completed.find((x) => x.id === mp4Id).chapters.count, 3);
+
+// Rename + file existence + delete
+const r = await engine.rename(mp4Id, 'My: Renamed/Video'); assert.ok(r.displayName.startsWith('My Renamed Video'));
+assert.equal((await engine.getDownload(mp4Id)).hasFile, true);
+const del = await engine.remove(mp4Id); assert.equal(del.fileDeleted, true);
+assert.equal((await engine.listDownloads()).completed.length, 2);
+
+// Pause / resume / cancel with a slow downloader
+const slowNative = makeNative({ slow: true }); ({ engine } = makeEngine(slowNative));
+let p = await engine.createDownload('https://youtu.be/abc123', mp4.id);
+await waitFor(engine, p.id, ['downloading']);
+await engine.pause(p.id); p = await waitFor(engine, p.id, ['paused']); assert.equal(p.status, 'paused');
+await engine.resume(p.id); p = await waitFor(engine, p.id, ['completed', 'failed']); assert.equal(p.status, 'completed');
+let q = await engine.createDownload('https://youtu.be/abc123', mkv.id);
+await waitFor(engine, q.id, ['downloading']); await engine.cancel(q.id); q = await waitFor(engine, q.id, ['cancelled']); assert.equal(q.status, 'cancelled');
+await sleep(300);
+const rows = db.prepare('SELECT status FROM jobs').all(); assert.ok(rows.length >= 3);
+assert.ok(slowNative.calls.includes('keepalive') && slowNative.calls.includes('stopkeepalive'), 'foreground keep-alive started and stopped');
+
+// ffmpeg output parser on real output
+const probe = await exec('ffmpeg', ['-hide_banner', '-i', path.join(media, 'Movies/Pullr', (await fsp.readdir(path.join(media, 'Movies/Pullr')))[0])]);
+const pi = parseFfmpegInfo(probe.stderr); assert.ok(pi.hasVideo && pi.hasAudio && pi.chapters.length === 3 && pi.chapters[1].title === 'Hardware & "Overview"');
+
+await fsp.rm(root, { recursive: true, force: true });
+console.log('ENGINE E2E OK (real ffmpeg + SQLite)');

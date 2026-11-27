@@ -1,0 +1,90 @@
+# Pullr — Memory Context
+
+> **Rule:** update this file on EVERY build. Add an entry at the top of "Build log" and refresh "Feature map" / "Known limitations" if anything changed.
+
+## Current state
+- **Standalone Android app** (React Native + Expo SDK 54, expo-router). **No server, no Express, no remote DB.** The previous server-based design was removed completely in v2.0.0.
+- Design source of truth: `Pullr___Video___Audio_Downloader_UI-png.zip` (11 PNG screens). Tokens: `src/theme/tokens.js`.
+- **Latest build:** v2.0.0 (build 4).
+- **Verification status:** engine logic tested in Node with real FFmpeg + real SQLite (fake yt-dlp/MediaStore). **The Kotlin native module and the APK have NOT been compiled or run** (no Android SDK/network in the build sandbox). Expect first-build fixes. Not yet compared pixel-by-pixel with the designs.
+
+## Architecture
+```
+React Native UI (app/, src/components)
+   -> AppContext (src/state)                      state, polling, share intent, clipboard
+   -> engine (src/engine/localEngine.js)          queue, pipeline, chapters, persistence  [pure JS, unit-tested]
+        -> native module PullrEngine (Kotlin)     yt-dlp+Python+FFmpeg (youtubedl-android), MediaStore, foreground service
+        -> SQLite (expo-sqlite)                   jobs + settings
+        -> app-private temp dir (pullr-tmp/)      partial/merged files; deleted after publish
+Finished file -> MediaStore (Movies/<folder> video, Music/<folder> audio) -> content:// URI stored in the job
+```
+Internet is used only to talk to the media platforms themselves (yt-dlp) and to update yt-dlp.
+
+## Folder map
+| Path | Purpose |
+|---|---|
+| `app/` | Screens: `index` (Home), `downloads`, `settings`, `details/[id]`, `_layout`, `+native-intent` |
+| `src/components/` | Shell (bottom nav / 72 rail / 232 sidebar), QualitySheet, FormatTable, MediaCard, DownloadCards, AddLinksModal, ClipboardBanner, MenuSheet, PlayerModal, Ui |
+| `src/state/AppContext.jsx` | UI state, polling (1 s live / 5 s idle), analyze, selection, share intent, clipboard, toasts, notifications |
+| `src/engine/localEngine.js` | The download engine (dependency-injected so it runs in Node tests) |
+| `src/engine/runtime.js` | Wires native module + expo-sqlite + expo-file-system into the engine |
+| `src/engine/lib/` | `formats`, `chapters`, `ffmpegParse`, `errors`, `settings`, `jobStore`, `extractResponse`, `urlCheck`, `names` |
+| `modules/pullr-engine/` | Expo native module (Kotlin) + `PullrKeepAliveService` (foreground service) |
+| `plugins/withPullrEngine.js` | Config plugin: forces `useLegacyPackaging` so native binaries are extracted/executable |
+| `tests/run.mjs` | Logic + engine integration tests (`npm test`) |
+| `NOTICE.md` | Licensing/redistribution (GPL-3.0 implications) |
+
+## Feature map
+1. **URL input:** paste/type/clear/Analyze; "Add links" modal (multi-line, detected list, Analyze N; extras queued and auto-advance).
+2. **Share sheet:** `expo-share-intent` (`text/*` filter). Shared text → extract URLs → prefer known platform → auto analyze; extras queued; invalid → toast. Cold start + running + repeated shares handled via provider reset.
+3. **Clipboard:** checked on app open/foreground only; known-platform URLs; banner Analyze/Dismiss; same URL never repeated; toggle in Settings; denied permission ignored.
+4. **Extraction:** native `extract` (`yt-dlp --dump-single-json`), 10-min cache; platform from extractor key; live/too-long rejected; errors mapped to friendly codes (`src/engine/lib/errors.js`).
+5. **Formats:** audio options (deduped, ≤6, first = Best available) + one video option per real height (H.264→MP4 when m4a audio exists, else MKV; MKV preference forces MKV). Sizes only from extractor, else "Size unavailable". `parts` = per-stream sizes for progress.
+6. **Single selection** across sheet/quick-pick/table; Download disabled until selected; duplicate-submit guard; navigate only after job persisted.
+7. **Download pipeline:** queued → preparing → downloading → merging → embedding → verifying → completed (+ paused/cancelled/failed). Real progress parsed from yt-dlp output (multi-stream aggregation). Merge by yt-dlp/FFmpeg (copy, no re-encode). Pause = kill process, keep `.part`; resume = `--continue`. Interrupted jobs (app killed) become `paused` on next launch. Max concurrent, bandwidth limit, filename template, extra yt-dlp args (dangerous flags blocked).
+8. **Chapters (video only, only if the source has them):** canonical `universal-video-chapters` v1 (validated). FFmpeg stream-copy with `-map_chapters`: MP4 (`-f mp4`, QuickTime chapter track + chpl; verified by FFmpeg re-read AND an atom scan `tref/chap/gmhd` in Kotlin) and MKV (`-f matroska`, native chapters). If FFmpeg exe is missing and the source chapters came from yt-dlp, falls back to `--embed-chapters` and marks status `unverified`. On failed verification the file is kept and chapters marked `failed` (never claimed preserved).
+9. **Verification ("ffprobe"):** youtubedl-android bundles ffmpeg but not ffprobe, so verification parses `ffmpeg -i` output (`ffmpegParse.js`): streams, duration, chapters.
+10. **Storage:** final file published to MediaStore (`Movies/<folder>`, `Music/<folder>`, folder name configurable). Job stores content URI; temp files deleted. Free-space preflight (needs ~1.2–1.5× estimated size). minSdk 29.
+11. **Downloads page:** design cards, per-status menus (pause/resume/cancel/retry/details; play/open/share/rename/delete), search/filter/sort, "See all", missing-file detection (`fileMissing`), history restored from SQLite after restart.
+12. **Details page:** metadata, codecs, size, dates, status, location, chapter list + embed/verify status.
+13. **Settings:** theme, default format, preferred quality/audio, concurrency, bandwidth, filenames, auto-clean, folder name, clipboard, notifications, battery-optimization shortcut, engine status, update yt-dlp (stable/nightly), advanced yt-dlp args, clean temp, storage, about.
+14. **Background:** foreground service (`dataSync`) with notification keeps the process alive while jobs run; started/stopped by the engine; text updates with progress.
+15. **Security:** URL scheme/credential/private-host checks, no arbitrary file paths exposed (only MediaStore URIs), blocked yt-dlp flags (`--exec`, config, paths, output…), safe filenames, JSON-only internal data.
+16. **Responsive:** <600 phone (bottom nav 64, sheet 600); 600–1023 tablet (72 rail, table without codec/rate); ≥1024 desktop-class (232 sidebar / 72 rail <1280, 380 source column, 64 header).
+
+## Pre-implementation verification (what was actually checked)
+| Item | Result |
+|---|---|
+| Library / packaging | `io.github.junkfood02.youtubedl-android:library` + `:ffmpeg` v0.18.1 on Maven Central (README, fetched). Needs `extractNativeLibs`/`useLegacyPackaging` → handled by `withPullrEngine` plugin. |
+| ABIs | Library supports arm64-v8a, armeabi-v7a, x86, x86_64. App ships **arm64-v8a + armeabi-v7a** (`expo-build-properties.buildArchs`); x86 emulators unsupported. |
+| Runtime deps | Python + yt-dlp bundled in the AAR; FFmpeg libs unpacked at `FFmpeg.init()`. No external install. |
+| Executable permissions | FFmpeg exe is shipped as native lib `libffmpeg.so` in `nativeLibraryDir` (exec allowed on Android 10+); shared libs via `LD_LIBRARY_PATH`. **Path assumption not verified on a device.** |
+| Background execution | Foreground service type `dataSync` (permissions declared). Android 15 limits dataSync FGS to ~6 h per 24 h. Battery optimization may still stop it; Settings has a shortcut. |
+| Extractors | yt-dlp lazy-extractor build; updatable at runtime. |
+| Licensing | GPL-3.0 library ⇒ see `NOTICE.md`. |
+
+## Known limitations (honest list)
+- **YouTube JS runtime:** current yt-dlp wants an external JS runtime (deno/node/quickjs) for full YouTube support. Android has none bundled. Seal (same library) reports "No supported JavaScript runtime" errors in 2026. Expect missing formats or failures on some YouTube videos. Mitigations: update yt-dlp; try `--extractor-args youtube:player_client=android_vr` (Settings → Advanced). A bundled QuickJS runtime is a possible future task.
+- **Not compiled/run:** Kotlin module, config plugin, Expo SQLite wiring, UI on device. Library API assumptions (3-arg progress callback, `UpdateChannel`, `destroyProcessById`) come from README/Seal usage and must be confirmed by the first build.
+- **Bundled Python version vs newest yt-dlp:** the README says Python 3.8; recent yt-dlp may need newer Python. If "Update yt-dlp" breaks extraction, pin an older channel or newer library version (`-PyoutubedlAndroid=x.y.z`).
+- No ffprobe binary: verification uses FFmpeg output parsing.
+- MKV chapters use FFmpeg's Matroska muxer (MKVToolNix is not available on Android).
+- Android 9 and older unsupported (minSdk 29 for MediaStore). Google Play distribution not possible (policy).
+- Custom save folders outside Movies/Music (SAF folder picker) were dropped in v2.0.0 in favour of MediaStore.
+- Optional JSON sidecar backup of chapters not implemented (chapters live in SQLite + embedded in the file).
+- iOS/web not built.
+
+## Testing done (v2.0.0)
+- `npm test` ✔: logic tests (formats, chapters, URL checks, error mapping, filenames, settings validation, extra-arg parsing) and engine integration with **real FFmpeg + real SQLite**: MP4 job → chapters verified incl. QuickTime chapter-track atoms; MKV job → native chapters verified; audio job (no chapters); history restored by a fresh engine instance from the same SQLite file; rename, delete, pause/resume/cancel, foreground keep-alive start/stop.
+- Syntax + import/export check of all app files ✔.
+- NOT done: compile Kotlin, APK build, device run, UI pixel compare, real yt-dlp downloads.
+
+## Build log
+### v2.0.0 — build 4 (standalone architecture)
+- Removed `server/` and every server/API/SaveFolder-picker trace. App is standalone.
+- Added Expo native module (Kotlin): yt-dlp+FFmpeg via youtubedl-android, MediaStore publish/rename/delete/open/share, storage stats, foreground service, MP4 chapter-atom check.
+- Added `src/engine` (local queue/pipeline/chapters/persistence), SQLite via expo-sqlite, `withPullrEngine` config plugin, minSdk 29, arm64+armv7 only.
+- Rewrote AppContext, Settings, file actions, player; Downloads/Details/Home adapted.
+- Tests: `tests/run.mjs` (real FFmpeg + SQLite). Docs rewritten: `SETUP_GUIDE.md`, `NOTICE.md`, this file.
+### v1.1.1 / v1.1.0 / v1.0.0 (superseded)
+- Server-based design with Express + SQLite + yt-dlp on a PC. Replaced entirely by v2.0.0.

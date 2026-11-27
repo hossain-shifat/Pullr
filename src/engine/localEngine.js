@@ -1,0 +1,387 @@
+import { buildOptions } from './lib/formats';
+import { buildCanonical, toFfmetadata } from './lib/chapters';
+import { EngineError, classifyYtdlpError } from './lib/errors';
+import { parseUrlLite } from './lib/urlCheck';
+import { parseFfmpegInfo, compareChapters } from './lib/ffmpegParse';
+import { safeName, mimeFor, extOf } from './lib/names';
+import { DEFAULTS, validatePatch, parseExtraArgs } from './lib/settings';
+import { buildExtractResponse, checkInfo, platformFromInfo } from './lib/extractResponse';
+import { createJobStore } from './lib/jobStore';
+
+const ACTIVE = new Set(['preparing', 'downloading', 'merging', 'embedding', 'verifying']);
+const UNIT = { B: 1, KiB: 1024, MiB: 1024 ** 2, GiB: 1024 ** 3, TiB: 1024 ** 4 };
+const toPath = (u) => String(u).replace(/^file:\/\//, '');
+const isFfmpegMissing = (e) => /NO_FFMPEG|not found/i.test(`${e?.code || ''} ${e?.message || ''}`);
+
+/**
+ * Standalone on-device engine. No network service of our own: yt-dlp + FFmpeg run inside the app
+ * through the native module. Everything platform-specific is injected so it can be tested in Node.
+ *
+ *  native: PullrEngine module (init, extract, download, cancel, update, hasFfmpeg, runFfmpeg,
+ *          hasQuickTimeChapterTrack, publish, media*, storage, start/stopKeepAlive, addProgressListener)
+ *  fs:     { tmpRoot, mkdir, readDir, size, write, remove }  (app-private temp files only)
+ *  sql:    { exec, run, all }  (SQLite executor)
+ */
+export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uuid }) {
+  const store = createJobStore(sql);
+  const jobs = new Map();
+  const running = new Map();
+  const lastPersist = new Map();
+  const infoCache = new Map();
+  let settings = { ...DEFAULTS };
+  let loading = null;
+  let keepAlive = false;
+  let ffmpegOk = null;
+  let lastKeepText = '';
+
+  // ---------------- boot ----------------
+  function ensure() {
+    if (!loading) {
+      loading = (async () => {
+        try { await native.init(); } catch (e) { throw new EngineError('NO_ENGINE', e?.message); }
+        await store.init();
+        for (const k of Object.keys(DEFAULTS)) settings[k] = await store.getSetting(k, DEFAULTS[k]);
+        for (const j of await store.loadAll()) jobs.set(j.id, j);
+        // App was killed mid-download: make jobs resumable (partial files are kept).
+        for (const j of jobs.values()) {
+          if (ACTIVE.has(j.status) || j.status === 'queued') {
+            j.status = 'paused'; j.speed = null; j.eta = null;
+            j.error = { code: 'INTERRUPTED', message: 'The app was closed. Resume to continue.' };
+            await store.save(j);
+          }
+        }
+        native.addProgressListener(onProgress);
+      })().catch((e) => { loading = null; throw e; });
+    }
+    return loading;
+  }
+
+  async function hasFfmpeg() {
+    if (ffmpegOk === null) { try { ffmpegOk = !!native.hasFfmpeg(); } catch { ffmpegOk = false; } }
+    return ffmpegOk;
+  }
+
+  // ---------------- persistence / status ----------------
+  function persist(j, force = false) {
+    const t = now();
+    if (!force && t - (lastPersist.get(j.id) || 0) < 1500) return;
+    lastPersist.set(j.id, t);
+    store.save(j).catch(() => {});
+  }
+  function setStatus(j, status, extra = {}) {
+    j.status = status; Object.assign(j, extra);
+    persist(j, ['completed', 'failed', 'paused', 'cancelled', 'queued'].includes(status));
+    syncKeepAlive();
+  }
+  function syncKeepAlive() {
+    const live = [...jobs.values()].filter((j) => ACTIVE.has(j.status));
+    try {
+      if (live.length && !keepAlive) { keepAlive = true; native.startKeepAlive(textFor(live)); }
+      else if (!live.length && keepAlive) { keepAlive = false; lastKeepText = ''; native.stopKeepAlive(); }
+      else if (live.length) { const t = textFor(live); if (t !== lastKeepText) { lastKeepText = t; native.startKeepAlive(t); } }
+    } catch { /* service unavailable: downloads still run while app is open */ }
+  }
+  const textFor = (live) => `${live.length} download${live.length > 1 ? 's' : ''} · ${Math.round(live.reduce((a, j) => a + (j.progress || 0), 0) / live.length / 5) * 5}%`;
+
+  const view = (j) => {
+    const { tmpDir, selector, parts, ...rest } = j;
+    rest.chapters = { ...j.chapters, canonical: undefined };
+    let fileMissing = false;
+    if (j.status === 'completed') { try { fileMissing = !native.mediaExists(j.contentUri); } catch { fileMissing = true; } }
+    return { ...rest, fileMissing, hasFile: j.status === 'completed' && !fileMissing };
+  };
+  const must = (id) => { const j = jobs.get(id); if (!j) throw new EngineError('NOT_FOUND'); return j; };
+
+  // ---------------- progress (real numbers from yt-dlp output) ----------------
+  function onProgress(ev) {
+    const j = jobs.get(ev.id); const rt = running.get(ev.id);
+    if (!j || !rt) return;
+    const line = String(ev.line || '');
+    if (/\[download\]\s+Destination:/.test(line)) { if (rt.streamIndex > 0) rt.base += rt.lastTotal; rt.streamIndex++; rt.lastTotal = 0; return; }
+    if (/\[(Merger|VideoRemuxer|ExtractAudio|EmbedChapters|Fixup\w*)\]/.test(line)) { if (j.status === 'downloading') setStatus(j, 'merging', { progress: 98, speed: null, eta: null }); return; }
+    const m = line.match(/\[download\]\s+([\d.]+)%\s+of\s+~?\s*([\d.]+)\s*(B|KiB|MiB|GiB|TiB)/);
+    if (!m) return;
+    const curTotal = Number(m[2]) * UNIT[m[3]];
+    const pct = Number(m[1]);
+    rt.lastTotal = curTotal;
+    j.downloaded = Math.round(rt.base + (pct / 100) * curTotal);
+    const planned = (j.parts || []).reduce((a, b) => a + (b || 0), 0);
+    j.total = Math.max(planned, rt.base + curTotal) || null;
+    j.progress = j.total ? Math.min(98, Math.floor((j.downloaded / j.total) * 100)) : Math.min(98, Math.floor(pct));
+    const sp = line.match(/at\s+([\d.]+)\s*(B|KiB|MiB|GiB)\/s/);
+    j.speed = sp ? Number(sp[1]) * UNIT[sp[2]] : null;
+    j.eta = ev.eta >= 0 ? Math.round(ev.eta) : null;
+    persist(j);
+  }
+
+  // ---------------- extraction ----------------
+  async function extract(url, refresh = false) {
+    await ensure();
+    const safe = parseUrlLite(url);
+    const hit = infoCache.get(safe);
+    let info;
+    if (!refresh && hit && now() - hit.ts < 10 * 60 * 1000) info = hit.info;
+    else {
+      const extra = parseExtraArgs(settings.extraArgs);
+      let raw;
+      try { raw = await native.extract(safe, extra.flags, extra.opts); }
+      catch (e) { throw new EngineError(classifyYtdlpError(e?.message) || 'EXTRACT_FAILED', e?.message); }
+      try { info = checkInfo(JSON.parse(raw.slice(raw.indexOf('{')))); } catch (e) { if (e instanceof EngineError) throw e; throw new EngineError('EXTRACT_FAILED'); }
+      infoCache.set(safe, { info, ts: now() });
+      if (infoCache.size > 50) infoCache.delete(infoCache.keys().next().value);
+    }
+    return { safe, info, response: buildExtractResponse(info, settings, safe) };
+  }
+
+  // ---------------- create ----------------
+  async function createDownload(url, optionId) {
+    const { safe, info } = await extract(url);
+    const options = buildOptions(info, { defaultFormat: settings.defaultFormat });
+    const opt = [...options.video, ...options.audio].find((o) => o.id === optionId);
+    if (!opt) throw new EngineError('BAD_REQUEST');
+    const canon = opt.kind === 'video' ? buildCanonical(info) : null;
+    const st = await native.storage();
+    if (st.free != null && st.free < Math.max((opt.size || 0) * 1.5, 100 * 1024 * 1024)) throw new EngineError('INSUFFICIENT_STORAGE');
+    const id = uuid();
+    const job = {
+      id, url: safe, title: info.title || 'Untitled', thumbnail: info.thumbnail || null, platform: platformFromInfo(info),
+      channel: info.uploader || info.channel || null, sourceId: info.id || null, duration: info.duration || null,
+      kind: opt.kind, optionId: opt.id, label: opt.label, container: opt.container, ext: opt.ext,
+      vcodec: opt.kind === 'video' ? opt.codec : null, acodec: opt.kind === 'video' ? opt.audioCodec : opt.codec,
+      fps: opt.fps || null, bitrate: opt.bitrate || null, selector: opt.selector, parts: opt.parts || null, needsMerge: !!opt.needsMerge,
+      estSize: opt.size || null,
+      status: 'queued', progress: 0, downloaded: 0, total: opt.size || null, speed: null, eta: null, error: null,
+      createdAt: now(), completedAt: null,
+      contentUri: null, displayName: null, mime: null, fileSize: null, tmpDir: `${fs.tmpRoot}${id}/`,
+      chapters: {
+        count: canon?.chapters.length || 0,
+        list: canon?.chapters.map(({ title, startTime, endTime }) => ({ title, startTime, endTime })) || [],
+        canonical: canon || null,
+        fromInfo: !!(Array.isArray(info.chapters) && info.chapters.length),
+        status: canon ? 'pending' : 'none', qtTrack: null,
+        message: canon ? null : opt.kind === 'video' ? 'Source has no chapters.' : null,
+      },
+      media: null,
+    };
+    jobs.set(id, job);
+    persist(job, true);
+    schedule();
+    return view(job);
+  }
+
+  // ---------------- scheduling + pipeline ----------------
+  function schedule() {
+    const queued = [...jobs.values()].filter((j) => j.status === 'queued').sort((a, b) => a.createdAt - b.createdAt);
+    for (const j of queued) {
+      if ([...jobs.values()].filter((x) => ACTIVE.has(x.status)).length >= settings.maxConcurrent) break;
+      start(j);
+    }
+  }
+
+  async function start(job) {
+    const rt = { intent: null, base: 0, lastTotal: 0, streamIndex: 0 };
+    running.set(job.id, rt);
+    setStatus(job, 'preparing', { error: null, speed: null, eta: null });
+    try {
+      await fs.mkdir(job.tmpDir);
+      const st = await native.storage();
+      if (st.free != null && job.estSize && st.free < job.estSize * 1.2) throw new EngineError('INSUFFICIENT_STORAGE');
+      const media = await runDownload(job, rt);
+      if (!media || rt.intent) return;
+      let working = media;
+      const ext = job.kind === 'video' ? job.ext : extOf(media) || job.ext;
+      if (job.kind === 'video' && job.chapters.canonical) working = await embedChapters(job, rt, working, ext);
+      if (rt.intent) return;
+
+      setStatus(job, 'verifying');
+      const probe = await probeFile(working);
+      if (probe && (job.kind === 'video' ? !probe.hasVideo : !probe.hasAudio)) throw new EngineError('FFMPEG_FAILED', 'output missing stream');
+
+      const base = settings.filenameTemplate === 'title-quality' ? safeName(`${job.title} [${job.label}]`)
+        : settings.filenameTemplate === 'title-id' && job.sourceId ? safeName(`${job.title} [${job.sourceId}]`) : safeName(job.title);
+      const mime = mimeFor(ext, job.kind);
+      let pub;
+      try { pub = await native.publish(toPath(working), `${base}.${ext}`, mime, job.kind, settings.folderName); }
+      catch (e) { throw new EngineError(/ENOSPC|space/i.test(e?.message) ? 'INSUFFICIENT_STORAGE' : 'PERMISSION_DENIED', e?.message); }
+      if (settings.autoCleanTemp) await fs.remove(job.tmpDir);
+      setStatus(job, 'completed', {
+        progress: 100, downloaded: pub.size, total: pub.size, speed: null, eta: null, error: null,
+        contentUri: pub.uri, displayName: pub.displayName || `${base}.${ext}`, mime, fileSize: pub.size, completedAt: now(),
+        duration: probe?.duration || job.duration,
+        media: probe ? { videoCodec: probe.videoCodec, audioCodec: probe.audioCodec, width: probe.width, height: probe.height } : null,
+      });
+    } catch (e) {
+      if (!rt.intent) {
+        const err = e instanceof EngineError ? e : new EngineError('DOWNLOAD_FAILED', e?.message);
+        setStatus(job, 'failed', { speed: null, eta: null, error: { code: err.code, message: err.message } });
+      }
+    } finally {
+      if (running.get(job.id) === rt) running.delete(job.id);
+      schedule();
+    }
+  }
+
+  async function runDownload(job, rt) {
+    const s = settings;
+    const flags = ['--no-playlist', '--no-warnings', '--newline', '--continue', '--no-mtime'];
+    const opts = {
+      '-f': job.selector, '-o': `${toPath(job.tmpDir)}media.%(ext)s`,
+      '--retries': '5', '--fragment-retries': '5', '--socket-timeout': '30', '--max-filesize': '20G',
+    };
+    if (s.bandwidthLimit) opts['--limit-rate'] = s.bandwidthLimit;
+    if (job.kind === 'video') { opts['--merge-output-format'] = job.ext; opts['--remux-video'] = job.ext; }
+    if (job.kind === 'video' && job.chapters.canonical && job.chapters.fromInfo && !(await hasFfmpeg())) flags.push('--embed-chapters'); // fallback
+    const extra = parseExtraArgs(s.extraArgs);
+    flags.push(...extra.flags); Object.assign(opts, extra.opts);
+
+    setStatus(job, 'downloading');
+    try {
+      const res = await native.download(job.id, job.url, flags, opts);
+      if (rt.intent) return null;
+      if (res.exitCode !== 0) throw new EngineError(classifyYtdlpError(`${res.err} ${res.out}`) || 'DOWNLOAD_FAILED', res.err);
+    } catch (e) {
+      if (rt.intent) return null;
+      if (e instanceof EngineError) throw e;
+      throw new EngineError(classifyYtdlpError(e?.message) || 'DOWNLOAD_FAILED', e?.message);
+    }
+    const names = (await fs.readDir(job.tmpDir)).filter((n) => n.startsWith('media.') && !/\.(part|ytdl|temp)$/.test(n) && !/\.f\d+\./.test(n));
+    if (!names.length) throw new EngineError('DOWNLOAD_FAILED', 'no output file');
+    let best = names[0]; let bestSize = -1;
+    for (const n of names) { const sz = await fs.size(`${job.tmpDir}${n}`); if (sz > bestSize) { best = n; bestSize = sz; } }
+    return `${job.tmpDir}${best}`;
+  }
+
+  async function probeFile(path) {
+    if (!(await hasFfmpeg())) return null;
+    try { const r = await native.runFfmpeg(['-hide_banner', '-i', toPath(path)]); return parseFfmpegInfo(r.stderr); } catch { return null; }
+  }
+
+  async function embedChapters(job, rt, input, ext) {
+    const canon = job.chapters.canonical;
+    const mark = (patch) => { job.chapters = { ...job.chapters, ...patch }; };
+    if (!(await hasFfmpeg())) {
+      mark(job.chapters.fromInfo
+        ? { status: 'unverified', message: 'Embedded by yt-dlp. FFmpeg was not available to re-read and verify.' }
+        : { status: 'failed', message: 'FFmpeg was not available to embed chapters.' });
+      return input;
+    }
+    setStatus(job, 'embedding', { progress: 99, speed: null, eta: null });
+    const meta = `${job.tmpDir}chapters.ffmeta`;
+    await fs.write(meta, toFfmetadata(canon));
+    const out = `${job.tmpDir}chaptered.${ext}`;
+    const args = ['-y', '-hide_banner', '-loglevel', 'error', '-i', toPath(input), '-i', toPath(meta)];
+    if (ext === 'mp4') args.push('-map', '0:v:0', '-map', '0:a?', '-map_metadata', '0', '-map_chapters', '1', '-c', 'copy', '-f', 'mp4', '-movflags', '+faststart', toPath(out));
+    else args.push('-map', '0', '-map_metadata', '0', '-map_chapters', '1', '-c', 'copy', '-f', 'matroska', toPath(out));
+    let r;
+    try { r = await native.runFfmpeg(args); } catch (e) { mark({ status: 'failed', message: 'Chapter embedding failed.' }); return input; }
+    if (rt.intent) return input;
+    if (r.exitCode !== 0) { mark({ status: 'failed', message: 'Chapter embedding failed.' }); return input; }
+    setStatus(job, 'verifying');
+    const info = await probeFile(out);
+    const cmp = compareChapters(canon, info?.chapters || []);
+    let qt = null;
+    if (ext === 'mp4') { try { qt = !!native.hasQuickTimeChapterTrack(toPath(out)); } catch { qt = null; } }
+    if (cmp.ok && (ext !== 'mp4' || qt !== false)) {
+      mark({ status: 'verified', qtTrack: qt, tool: 'ffmpeg', message: ext === 'mp4' ? 'Chapters embedded and verified (QuickTime chapter track).' : 'Chapters embedded and verified (native Matroska).' });
+      return out;
+    }
+    mark({ status: 'failed', qtTrack: qt, message: cmp.ok ? 'Chapter track missing in output.' : cmp.message });
+    return input;
+  }
+
+  // ---------------- controls ----------------
+  function interrupt(j, intent) {
+    const rt = running.get(j.id);
+    if (rt) { rt.intent = intent; try { native.cancel(j.id); } catch { /* ignore */ } }
+  }
+
+  const api = {
+    mode: 'local',
+
+    async health() {
+      await ensure();
+      const st = await native.storage();
+      return { ok: true, version: 'on-device', storage: { free: st.free, total: st.total, used: st.total != null && st.free != null ? st.total - st.free : null } };
+    },
+    async extract(url, refresh) { return (await extract(url, refresh)).response; },
+    async createDownload(url, optionId) { await ensure(); return createDownload(url, optionId); },
+    async listDownloads() {
+      await ensure();
+      const all = [...jobs.values()].sort((a, b) => b.createdAt - a.createdAt).map(view);
+      return { active: all.filter((j) => j.status !== 'completed'), completed: all.filter((j) => j.status === 'completed') };
+    },
+    async getDownload(id) { await ensure(); const j = must(id); const v = view(j); v.chapters = { ...v.chapters, list: j.chapters.list }; return v; },
+
+    async pause(id) {
+      await ensure(); const j = must(id);
+      if (!['queued', 'preparing', 'downloading'].includes(j.status)) throw new EngineError('BAD_STATE');
+      if (j.status === 'queued') { setStatus(j, 'paused'); return view(j); }
+      interrupt(j, 'pause'); setStatus(j, 'paused', { speed: null, eta: null }); return view(j);
+    },
+    async resume(id) {
+      await ensure(); const j = must(id);
+      if (!['paused', 'failed'].includes(j.status)) throw new EngineError('BAD_STATE');
+      running.delete(j.id); setStatus(j, 'queued', { error: null }); schedule(); return view(j);
+    },
+    async retry(id) {
+      await ensure(); const j = must(id);
+      if (!['failed', 'cancelled'].includes(j.status)) throw new EngineError('BAD_STATE');
+      running.delete(j.id);
+      j.chapters = { ...j.chapters, status: j.chapters.canonical ? 'pending' : 'none', message: null };
+      setStatus(j, 'queued', { error: null, progress: 0, downloaded: 0 }); schedule(); return view(j);
+    },
+    async cancel(id) {
+      await ensure(); const j = must(id);
+      if (['completed', 'cancelled'].includes(j.status)) throw new EngineError('BAD_STATE');
+      interrupt(j, 'cancel'); setStatus(j, 'cancelled', { speed: null, eta: null });
+      await fs.remove(j.tmpDir); schedule(); return view(j);
+    },
+    async pauseAll() {
+      await ensure();
+      for (const j of [...jobs.values()]) if (['queued', 'preparing', 'downloading'].includes(j.status)) await api.pause(j.id);
+      return { ok: true };
+    },
+    async rename(id, title) {
+      await ensure(); const j = must(id);
+      const clean = safeName(title, '');
+      if (!clean) throw new EngineError('BAD_REQUEST');
+      if (j.status === 'completed' && j.contentUri && !view(j).fileMissing) {
+        const ext = extOf(j.displayName) || j.ext;
+        j.displayName = native.mediaRename(j.contentUri, `${clean}.${ext}`) || `${clean}.${ext}`;
+      }
+      j.title = clean.slice(0, 200); persist(j, true); return view(j);
+    },
+    async remove(id) {
+      await ensure(); const j = must(id);
+      if (ACTIVE.has(j.status) || j.status === 'queued') interrupt(j, 'cancel');
+      let fileDeleted = true;
+      if (j.contentUri) { try { fileDeleted = !!native.mediaDelete(j.contentUri) || !native.mediaExists(j.contentUri); } catch { fileDeleted = false; } }
+      await fs.remove(j.tmpDir);
+      jobs.delete(id); running.delete(id); await store.remove(id); syncKeepAlive(); schedule();
+      return { ok: true, fileDeleted };
+    },
+
+    // opening / sharing / playing go through MediaStore content URIs (no raw filesystem paths exposed)
+    openFile(job) { return native.mediaOpen(job.contentUri, job.mime || mimeFor(extOf(job.displayName), job.kind)); },
+    shareFile(job) { return native.mediaShare(job.contentUri, job.mime || mimeFor(extOf(job.displayName), job.kind), job.title); },
+
+    async getSettings() { await ensure(); return { ...settings }; },
+    async patchSettings(patch) {
+      await ensure();
+      const clean = validatePatch(patch);
+      for (const [k, v] of Object.entries(clean)) { settings[k] = v; await store.setSetting(k, v); }
+      if ('maxConcurrent' in clean) schedule();
+      return { ...settings };
+    },
+    async cleanTemp() {
+      await ensure();
+      const keep = new Set([...jobs.values()].filter((j) => ['queued', 'paused', 'failed'].includes(j.status) || ACTIVE.has(j.status)).map((j) => j.id));
+      let removed = 0;
+      for (const d of await fs.readDir(fs.tmpRoot)) if (!keep.has(d)) { await fs.remove(`${fs.tmpRoot}${d}`); removed++; }
+      return { removed };
+    },
+    async updateYtdlp(channel = 'stable') { await ensure(); infoCache.clear(); return native.update(channel === 'nightly' ? 'nightly' : 'stable'); },
+    async engineStatus() { await ensure(); return { ffmpeg: await hasFfmpeg() }; },
+  };
+  return api;
+}
