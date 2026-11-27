@@ -73,7 +73,9 @@ Change the folder name in Settings → Download location. (Android only allows t
 | EAS says `expo` is not installed | You ran it in the wrong folder. Use the project root. |
 | Package version warnings | `npx expo install --fix` |
 | YouTube link fails / few formats | Update yt-dlp; try the advanced argument above. See MEMORY_CONTEXT.md "Known limitations". |
-| Build fails | Open the build log link, copy the first red error, send it to me. |
+| `Cannot find module 'babel-preset-expo'` or npm says "up to date" after replacing code | Stale install. Run: `Remove-Item -Recurse -Force node_modules, package-lock.json, .expo -ErrorAction SilentlyContinue; npm install; npx expo install --fix` |
+| Build fails at "Bundle JavaScript" | On your PC run `npx expo export --platform android`. It runs the same bundling step in seconds and prints the exact error. |
+| Build fails (other) | Open the build log link, copy the first red error, send it to me. |
 
 ## Maintenance
 After every build/feature, update **MEMORY_CONTEXT.md** (build log + feature map).

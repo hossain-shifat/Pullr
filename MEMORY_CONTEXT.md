@@ -80,6 +80,13 @@ Internet is used only to talk to the media platforms themselves (yt-dlp) and to 
 - NOT done: compile Kotlin, APK build, device run, UI pixel compare, real yt-dlp downloads.
 
 ## Build log
+### v2.0.2 — build 6
+- Added `babel-preset-expo` to devDependencies (Metro failed: Cannot find module 'babel-preset-expo' after user replaced project files but kept stale node_modules/package-lock). Setup guide: clean reinstall command.
+
+### v2.0.1 — build 5
+- `.gitignore`: `android`/`ios` -> `/android`/`/ios`. The old pattern excluded `modules/pullr-engine/android` (Kotlin module) from the EAS upload.
+- EAS preview build #1 of v2.0.0 failed in "Bundle JavaScript" (cause not yet known; need Metro error from `npx expo export --platform android`).
+
 ### v2.0.0 — build 4 (standalone architecture)
 - Removed `server/` and every server/API/SaveFolder-picker trace. App is standalone.
 - Added Expo native module (Kotlin): yt-dlp+FFmpeg via youtubedl-android, MediaStore publish/rename/delete/open/share, storage stats, foreground service, MP4 chapter-atom check.

@@ -1,0 +1,232 @@
+package expo.modules.pullrengine
+
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.os.StatFs
+import android.provider.MediaStore
+import com.yausername.ffmpeg.FFmpeg
+import com.yausername.youtubedl_android.YoutubeDL
+import com.yausername.youtubedl_android.YoutubeDLRequest
+import expo.modules.kotlin.exception.CodedException
+import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.modules.ModuleDefinition
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.RandomAccessFile
+
+/**
+ * On-device engine: runs yt-dlp (bundled Python) and FFmpeg inside the app process.
+ * No server involved. All heavy calls run on Dispatchers.IO.
+ */
+class PullrEngineModule : Module() {
+  private val ctx: Context
+    get() = appContext.reactContext?.applicationContext
+      ?: throw CodedException("NO_CONTEXT", "React context unavailable", null)
+
+  private var ready = false
+
+  override fun definition() = ModuleDefinition {
+    Name("PullrEngine")
+    Events("onProgress")
+
+    // Unpacks bundled python/yt-dlp/ffmpeg on first run, then is a cheap no-op.
+    AsyncFunction("init") Coroutine { ->
+      withContext(Dispatchers.IO) {
+        if (!ready) {
+          try {
+            YoutubeDL.getInstance().init(ctx)
+            FFmpeg.getInstance().init(ctx)
+            ready = true
+          } catch (e: Exception) {
+            throw CodedException("INIT_FAILED", e.message ?: "init failed", e)
+          }
+        }
+        true
+      }
+    }
+
+    // yt-dlp --dump-single-json. Returns raw JSON text.
+    AsyncFunction("extract") Coroutine { url: String, flags: List<String>, opts: Map<String, String> ->
+      withContext(Dispatchers.IO) {
+        try {
+          val req = YoutubeDLRequest(url)
+          flags.forEach { req.addOption(it) }
+          opts.forEach { (k, v) -> req.addOption(k, v) }
+          req.addOption("--dump-single-json")
+          req.addOption("--no-playlist")
+          req.addOption("--no-warnings")
+          req.addOption("--skip-download")
+          req.addOption("--socket-timeout", "20")
+          YoutubeDL.getInstance().execute(req).out
+        } catch (e: Exception) {
+          throw CodedException("EXTRACT_FAILED", (e.message ?: "extract failed").takeLast(2000), e)
+        }
+      }
+    }
+
+    // flags: valueless options. opts: option -> value. Progress arrives via onProgress events.
+    AsyncFunction("download") Coroutine { id: String, url: String, flags: List<String>, opts: Map<String, String> ->
+      withContext(Dispatchers.IO) {
+        val req = YoutubeDLRequest(url)
+        flags.forEach { req.addOption(it) }
+        opts.forEach { (k, v) -> req.addOption(k, v) }
+        try {
+          val res = YoutubeDL.getInstance().execute(req, id) { progress, eta, line ->
+            sendEvent(
+              "onProgress",
+              mapOf("id" to id, "progress" to progress.toDouble(), "eta" to eta.toDouble(), "line" to line)
+            )
+          }
+          mapOf("exitCode" to res.exitCode, "out" to res.out.takeLast(6000), "err" to res.err.takeLast(2000))
+        } catch (e: Exception) {
+          throw CodedException("DOWNLOAD_FAILED", (e.message ?: "download failed").takeLast(2000), e)
+        }
+      }
+    }
+
+    Function("cancel") { id: String ->
+      try { YoutubeDL.getInstance().destroyProcessById(id) } catch (e: Exception) { false }
+    }
+
+    AsyncFunction("update") Coroutine { channel: String ->
+      withContext(Dispatchers.IO) {
+        try {
+          val ch = if (channel == "nightly") YoutubeDL.UpdateChannel.NIGHTLY else YoutubeDL.UpdateChannel.STABLE
+          YoutubeDL.getInstance().updateYoutubeDL(ctx, ch)?.toString() ?: "UNKNOWN"
+        } catch (e: Exception) {
+          throw CodedException("UPDATE_FAILED", e.message ?: "update failed", e)
+        }
+      }
+    }
+
+    // ---- direct ffmpeg access (chapter embedding + verification) ----
+    Function("hasFfmpeg") { findFfmpeg() != null }
+
+    AsyncFunction("runFfmpeg") Coroutine { args: List<String> ->
+      withContext(Dispatchers.IO) {
+        val bin = findFfmpeg() ?: throw CodedException("NO_FFMPEG", "ffmpeg binary not found", null)
+        val pb = ProcessBuilder(listOf(bin.absolutePath) + args)
+        pb.environment()["LD_LIBRARY_PATH"] = ffmpegLibPath()
+        val p = pb.start()
+        val err = StringBuilder()
+        val t = Thread {
+          p.errorStream.bufferedReader().forEachLine { if (err.length < 200_000) err.append(it).append('\n') }
+        }
+        t.start()
+        p.inputStream.readBytes() // drain stdout
+        val code = p.waitFor()
+        t.join()
+        mapOf("exitCode" to code, "stderr" to err.toString())
+      }
+    }
+
+    // MP4 QuickTime chapter track check: moov must contain tref -> chap reference + text media header.
+    Function("hasQuickTimeChapterTrack") { path: String ->
+      RandomAccessFile(File(path), "r").use { raf ->
+        val span = minOf(raf.length(), 8L * 1024 * 1024).toInt()
+        fun scan(pos: Long): Boolean {
+          val buf = ByteArray(span)
+          raf.seek(pos); raf.readFully(buf)
+          val t = String(buf, Charsets.ISO_8859_1)
+          return t.contains("tref") && t.contains("chap") && t.contains("gmhd")
+        }
+        scan(0) || (raf.length() > span && scan(raf.length() - span))
+      }
+    }
+
+    // ---- storage ----
+    Function("storage") {
+      val st = StatFs(Environment.getExternalStorageDirectory().path)
+      mapOf("free" to st.availableBytes.toDouble(), "total" to st.totalBytes.toDouble())
+    }
+
+    // ---- MediaStore (Android 10+; minSdk is 29): video -> Movies/<folder>, audio -> Music/<folder> ----
+    AsyncFunction("publish") Coroutine { src: String, name: String, mime: String, kind: String, folder: String ->
+      withContext(Dispatchers.IO) {
+        val resolver = ctx.contentResolver
+        val video = kind == "video"
+        val collection = if (video) MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        else MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val values = ContentValues().apply {
+          put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+          put(MediaStore.MediaColumns.MIME_TYPE, mime)
+          put(MediaStore.MediaColumns.RELATIVE_PATH, (if (video) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_MUSIC) + "/" + folder)
+          put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(collection, values) ?: throw CodedException("PUBLISH_FAILED", "MediaStore insert failed", null)
+        val file = File(src)
+        try {
+          resolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out, 1 shl 20) } }
+            ?: throw CodedException("PUBLISH_FAILED", "cannot open output stream", null)
+          resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+        } catch (e: Exception) {
+          resolver.delete(uri, null, null)
+          throw CodedException("PUBLISH_FAILED", e.message ?: "publish failed", e)
+        }
+        mapOf("uri" to uri.toString(), "size" to file.length().toDouble(), "displayName" to (displayName(uri) ?: name))
+      }
+    }
+
+    Function("mediaExists") { uri: String ->
+      try { ctx.contentResolver.openAssetFileDescriptor(Uri.parse(uri), "r")?.use { true } ?: false } catch (e: Exception) { false }
+    }
+
+    Function("mediaRename") { uri: String, newName: String ->
+      val u = Uri.parse(uri)
+      ctx.contentResolver.update(u, ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, newName) }, null, null)
+      displayName(u) ?: newName
+    }
+
+    Function("mediaDelete") { uri: String ->
+      try { ctx.contentResolver.delete(Uri.parse(uri), null, null) > 0 } catch (e: Exception) { false }
+    }
+
+    Function("mediaOpen") { uri: String, mime: String ->
+      val i = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(uri), mime)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+      ctx.startActivity(i)
+    }
+
+    Function("mediaShare") { uri: String, mime: String, title: String ->
+      val send = Intent(Intent.ACTION_SEND).setType(mime)
+        .putExtra(Intent.EXTRA_STREAM, Uri.parse(uri))
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      ctx.startActivity(Intent.createChooser(send, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    // ---- keep process alive while downloading ----
+    Function("startKeepAlive") { text: String ->
+      val i = Intent(ctx, PullrKeepAliveService::class.java).putExtra("text", text)
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ctx.startForegroundService(i) else ctx.startService(i)
+    }
+    Function("stopKeepAlive") { ctx.stopService(Intent(ctx, PullrKeepAliveService::class.java)) }
+  }
+
+  private fun displayName(uri: Uri): String? =
+    ctx.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use {
+      if (it.moveToFirst()) it.getString(0) else null
+    }
+
+  /**
+   * The ffmpeg executable ships as a native library (libffmpeg.so) so it can be executed on Android 10+
+   * (exec from writable app dirs is blocked). Its shared libs are unpacked by FFmpeg.init() under noBackupFilesDir.
+   */
+  private fun findFfmpeg(): File? {
+    val exe = File(ctx.applicationInfo.nativeLibraryDir, "libffmpeg.so")
+    return if (exe.exists()) exe else null
+  }
+
+  private fun ffmpegLibPath(): String {
+    val dirs = mutableListOf(ctx.applicationInfo.nativeLibraryDir)
+    val root = File(ctx.noBackupFilesDir, "youtubedl-android")
+    if (root.exists()) {
+      root.walkTopDown().maxDepth(8).firstOrNull { it.isFile && it.name.startsWith("libavcodec") }?.parent?.let { dirs.add(0, it) }
+    }
+    return dirs.joinToString(":")
+  }
+}
