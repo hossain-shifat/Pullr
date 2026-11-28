@@ -1,7 +1,13 @@
 // Single source of truth for the in-app version. Bump on EVERY code change (also app.json + package.json).
-export const APP_VERSION = '2.5.1';
-export const BUILD = 15;
+export const APP_VERSION = '2.5.2';
+export const BUILD = 16;
 export const RELEASE_NOTES = [
+  { version: '2.5.2', notes: [
+    'Sizes: exact size from the stream itself (YouTube clen / filesize); the same number in the quality list, while downloading and after. Estimates only marked with "~".',
+    'Notification: no app icon in the status bar; thumbnail only.',
+    'Chapters: sanitised before embedding, 2 attempts, real error shown when it fails.',
+    'Sizes shown in decimal GB/MB like Android Files.',
+  ] },
   { version: '2.5.1', notes: [
     'Notifications: video thumbnail on the left (no logo); status-bar icon is now the app mark in a rounded square.',
     'Download size and time left are computed from real stream sizes and a smoothed speed.',

@@ -5,7 +5,7 @@
 ## Current state
 - **Standalone Android app** (React Native + Expo **SDK 58** (RN 0.88), expo-router). **No server, no Express, no remote DB.** The previous server-based design was removed completely in v2.0.0.
 - Design source of truth: `Pullr___Video___Audio_Downloader_UI-png.zip` (11 PNG screens). Tokens: `src/theme/tokens.js`.
-- **Latest build:** v2.5.1 (build 15).
+- **Latest build:** v2.5.2 (build 16).
 - **Verification status:** engine logic tested in Node with real FFmpeg + real SQLite (fake yt-dlp/MediaStore). **The Kotlin native module and the APK have NOT been compiled or run** (no Android SDK/network in the build sandbox). Expect first-build fixes. Not yet compared pixel-by-pixel with the designs.
 
 ## Architecture
@@ -86,6 +86,12 @@ Internet is used only to talk to the media platforms themselves (yt-dlp) and to 
 - Extract fallback: default client -> `youtube:player_client=android_vr` -> auto `update('stable')` once -> retry. Chosen client stored on job (`clientArgs`) so format ids match at download.
 - Download fallback plans: original selector -> generic height-based selector (MKV) -> generic + android_vr -> auto-update + retry. Final error keeps technical `error.detail` (shown on Details page + toast).
 - Tests added (`npm test`): comment parsing, comment-chapter e2e, fallback e2e, detail kept. NOT verified on a device.
+
+### v2.5.2 (build 16)
+- formats.js: `sizeInfo` -> exact (filesize or YouTube `clen=` in URL) vs estimate; `sizeExact` on options; `parts` only exact. Estimate (tbr x dur) was ~2x too big (5.9 GB vs real 2.87 GB). onProgress uses fixed total = sum(parts) when all exact.
+- fmtBytes now decimal (1000).
+- Status-bar icon = fully transparent PNG (Android requires a small icon; user wants none).
+- embedChapters: sanitise chapters vs probed duration, 2 mp4 attempts, stderr tail in message.
 
 ### v2.5.1 (build 15)
 - Notification: custom RemoteViews layout `res/layout/pullr_notif.xml` (thumb left) via `NotifViews`, DecoratedCustomViewStyle; status icon PNGs `drawable-*/ic_stat_pullr.png` (rounded square, arrow cut out).

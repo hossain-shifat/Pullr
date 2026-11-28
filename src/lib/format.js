@@ -1,8 +1,9 @@
 export function fmtBytes(n) {
   if (n == null || !Number.isFinite(n)) return null;
-  if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(n >= 10 * 1024 ** 3 ? 0 : 1)} GB`;
-  if (n >= 1024 ** 2) return `${Math.round(n / 1024 ** 2)} MB`;
-  if (n >= 1024) return `${Math.round(n / 1024)} KB`;
+  // Decimal units (1 GB = 1000 MB) like Android's Files app, so sizes match what the phone shows.
+  if (n >= 1e9) return `${(n / 1e9).toFixed(n >= 10e9 ? 0 : 1)} GB`;
+  if (n >= 1e6) return `${Math.round(n / 1e6)} MB`;
+  if (n >= 1e3) return `${Math.round(n / 1e3)} KB`;
   return `${n} B`;
 }
 /** Estimated sizes get "~". Unknown stays unknown: never invented. */

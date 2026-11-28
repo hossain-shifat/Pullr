@@ -1,13 +1,17 @@
 // Builds the Video / Audio option list ONLY from real extractor data. Nothing is invented:
 // missing sizes stay null, resolutions not present are never listed.
 
-// Exact size if the extractor knows it, else an estimate from bitrate x duration (kbit/s -> bytes). Unknown stays null.
-const sizeOf = (f, dur) => {
-  if (Number.isFinite(f?.filesize)) return f.filesize;
-  if (Number.isFinite(f?.filesize_approx)) return f.filesize_approx;
+// Size of one format: { n, exact }. Exact = known byte count (filesize, or YouTube's clen= in the stream URL).
+// Otherwise an estimate from bitrate x duration. Unknown stays null.
+const clenOf = (f) => { const m = /[?&/]clen[=/](\d+)/.exec(String(f?.url || '')); return m ? Number(m[1]) : null; };
+const sizeInfo = (f, dur) => {
+  if (Number.isFinite(f?.filesize) && f.filesize > 0) return { n: f.filesize, exact: true };
+  const c = clenOf(f);
+  if (c) return { n: c, exact: true };
+  if (Number.isFinite(f?.filesize_approx) && f.filesize_approx > 0) return { n: f.filesize_approx, exact: false };
   const kbps = Number.isFinite(f?.tbr) && f.tbr > 0 ? f.tbr : (Number(f?.vbr) || 0) + (Number(f?.abr) || 0);
-  if (kbps > 0 && Number.isFinite(dur) && dur > 0) return Math.round((kbps * 1000 / 8) * dur);
-  return null;
+  if (kbps > 0 && Number.isFinite(dur) && dur > 0) return { n: Math.round((kbps * 1000 / 8) * dur), exact: false };
+  return { n: null, exact: false };
 };
 const hasVideo = (f) => f.vcodec && f.vcodec !== 'none';
 const hasAudio = (f) => f.acodec && f.acodec !== 'none';
@@ -59,7 +63,8 @@ export function buildOptions(info, { defaultFormat = 'mp4' } = {}) {
       codec: codecName(f.acodec),
       bitrate: abr || null,
       sampleRate: f.asr || null,
-      size: sizeOf(f, info?.duration),
+      size: sizeInfo(f, info?.duration).n,
+      sizeExact: sizeInfo(f, info?.duration).exact,
       chapters: false,
       selector: f.format_id,
     });
@@ -94,8 +99,9 @@ export function buildOptions(info, { defaultFormat = 'mp4' } = {}) {
     }
     if (defaultFormat === 'mkv') container = 'mkv'; // user prefers Matroska: accepts any codec, stream copy
     if (!isMuxed && !audio) continue; // video-only with no audio source: skip, never fake
-    const vs = sizeOf(pick, info?.duration);
-    const as = audio ? sizeOf(audio, info?.duration) : 0;
+    const vi = sizeInfo(pick, info?.duration);
+    const ai = audio ? sizeInfo(audio, info?.duration) : { n: 0, exact: true };
+    const vs = vi.n; const as = ai.n;
     videoOpts.push({
       id: `v:${height}:${pick.format_id}`,
       kind: 'video',
@@ -107,7 +113,8 @@ export function buildOptions(info, { defaultFormat = 'mp4' } = {}) {
       audioCodec: codecName((audio || pick).acodec),
       fps: pick.fps ? Math.round(pick.fps) : null,
       size: vs !== null && (audio ? as !== null : true) ? vs + (as || 0) : null,
-      parts: isMuxed ? [vs] : [vs, as === 0 ? null : as],
+      sizeExact: vi.exact && ai.exact && vs !== null,
+      parts: isMuxed ? [vi.exact ? vs : null] : [vi.exact ? vs : null, ai.exact && as ? as : null], // exact byte counts only
       needsMerge: !isMuxed,
       chapters: true, // refined by caller once chapter count is known
       selector: isMuxed ? pick.format_id : `${pick.format_id}+${audio.format_id}`,

@@ -144,13 +144,21 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     const curTotal = Number(m[2]) * UNIT[m[3]];
     const pct = Number(m[1]);
     rt.lastTotal = curTotal;
-    j.downloaded = Math.round(rt.base + (pct / 100) * curTotal);
-    // Real total = bytes of finished streams + this stream's size reported by yt-dlp + planned size of streams still to come.
-    const later = (j.parts || []).slice(rt.streamIndex);
-    const unknownLater = later.some((x) => x == null);
-    j.total = Math.round(rt.base + curTotal + later.reduce((a, b) => a + (b || 0), 0)) || null;
+    const parts = j.parts || [];
+    const idx = Math.max(0, rt.streamIndex - 1);
+    if (parts.length && parts.every((x) => x != null)) {
+      // Exact byte counts known up front (filesize / clen): fixed total, no jumping numbers.
+      j.total = parts.reduce((a, b) => a + b, 0);
+      j.downloaded = Math.round(parts.slice(0, idx).reduce((a, b) => a + b, 0) + (pct / 100) * (parts[idx] ?? curTotal));
+    } else {
+      // Fallback: yt-dlp's own numbers + planned size of streams still to come.
+      j.downloaded = Math.round(rt.base + (pct / 100) * curTotal);
+      const later = parts.slice(rt.streamIndex);
+      j.total = Math.round(rt.base + curTotal + later.reduce((a, b) => a + (b || 0), 0)) || null;
+    }
+    const unknownLater = !(parts.length && parts.every((x) => x != null)) && parts.slice(rt.streamIndex).some((x) => x == null) && rt.streamIndex < Math.max(1, parts.length);
     // Hold at 99 until the LAST stream finishes; then show a real 100% (status flips to merging at 100 next).
-    const lastStream = rt.streamIndex >= Math.max(1, (j.parts || []).length) && pct >= 99.9;
+    const lastStream = rt.streamIndex >= Math.max(1, parts.length) && pct >= 99.9;
     const cap = lastStream ? 100 : unknownLater ? 90 : 99;
     j.progress = j.total ? Math.min(cap, Math.floor((j.downloaded / j.total) * 100)) : Math.min(cap, Math.floor(pct));
     if (lastStream) j.progress = 100;
@@ -479,20 +487,37 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
       if (st?.free != null && st.free < need) { mark({ status: 'failed', message: `Not enough free space to embed chapters (need ~${fmtBytes(need)}).` }); return input; }
     } catch { /* ignore */ }
     setStatus(job, 'embedding', { progress: 100, speed: null, eta: null });
+    // Sanitise: strictly increasing starts, inside the real media duration, end = next start (muxers reject end < start).
+    const pi = await probeFile(input);
+    const dur = pi?.duration || 0;
+    let list = canon.chapters.map((c) => ({ ...c })).sort((x, y) => x.startTime - y.startTime)
+      .filter((c, i, arr) => i === 0 || c.startTime > arr[i - 1].startTime + 0.001);
+    if (dur) list = list.filter((c) => c.startTime < dur - 1);
+    list.forEach((c, i) => { c.endTime = i < list.length - 1 ? list[i + 1].startTime : (dur || Math.max(c.endTime || 0, c.startTime + 1)); });
+    if (!list.length) { mark({ status: 'failed', message: 'No chapter lies inside the video duration.' }); return input; }
+    const canon2 = { ...canon, chapters: list };
     const meta = `${job.tmpDir}chapters.ffmeta`;
-    await fs.write(meta, toFfmetadata(canon));
+    await fs.write(meta, toFfmetadata(canon2));
     const out = `${job.tmpDir}chaptered.${ext}`;
-    const args = ['-y', '-hide_banner', '-loglevel', 'error', '-i', toPath(input), '-i', toPath(meta)];
-    if (ext === 'mp4') args.push('-map', '0:v:0', '-map', '0:a?', '-map_metadata', '0', '-map_chapters', '1', '-c', 'copy', '-f', 'mp4', '-movflags', '+faststart', toPath(out));
-    else args.push('-map', '0', '-map_metadata', '0', '-map_chapters', '1', '-c', 'copy', '-f', 'matroska', toPath(out));
-    let r;
-    try { r = await native.runFfmpeg(args); } catch (e) { mark({ status: 'failed', message: 'Chapter embedding failed.' }); return input; }
-    if (rt.intent) return input;
-    if (r.exitCode !== 0) { mark({ status: 'failed', message: 'Chapter embedding failed.' }); return input; }
+    const base = ['-y', '-hide_banner', '-loglevel', 'error', '-i', toPath(input), '-i', toPath(meta)];
+    const attempts = ext === 'mp4'
+      ? [[...base, '-map', '0:v:0', '-map', '0:a?', '-map_metadata', '0', '-map_chapters', '1', '-c', 'copy', '-f', 'mp4', '-movflags', '+faststart', toPath(out)],
+         [...base, '-map', '0:v:0', '-map', '0:a?', '-map_chapters', '1', '-c', 'copy', '-f', 'mp4', toPath(out)]]
+      : [[...base, '-map', '0', '-map_metadata', '0', '-map_chapters', '1', '-c', 'copy', '-f', 'matroska', toPath(out)]];
+    let r = null; let lastErr = '';
+    for (const args of attempts) {
+      let x = null;
+      try { x = await native.runFfmpeg(args); } catch (e) { lastErr = String(e?.message || e).slice(0, 160); }
+      if (rt.intent) return input;
+      if (x && x.exitCode === 0) { r = x; break; }
+      if (x) lastErr = String(x.stderr || `exit ${x.exitCode}`).trim().split('\n').slice(-2).join(' | ').slice(0, 200);
+      await fs.remove(out).catch(() => {});
+    }
+    if (!r) { mark({ status: 'failed', message: `Chapter embedding failed: ${lastErr || 'unknown error'}` }); return input; }
     setStatus(job, 'verifying');
     const info = await probeFile(out);
-    let cmp = compareChapters(canon, info?.chapters || []);
-    if (!cmp.ok && info?.chapters?.length === canon.chapters.length) cmp = { ...cmp, ok: true, note: cmp.message }; // same count: titles/times differ only cosmetically, keep them
+    let cmp = compareChapters(canon2, info?.chapters || []);
+    if (!cmp.ok && info?.chapters?.length === canon2.chapters.length) cmp = { ...cmp, ok: true, note: cmp.message }; // same count: titles/times differ only cosmetically, keep them
     let qt = null;
     if (ext === 'mp4') { try { qt = !!native.hasQuickTimeChapterTrack(toPath(out)); } catch { qt = null; } }
     if (cmp.ok && (ext !== 'mp4' || qt !== false)) {
