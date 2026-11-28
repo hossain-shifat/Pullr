@@ -22,9 +22,9 @@ const DATES = [['all', 'Any date'], ['today', 'Today'], ['week', '7 days'], ['mo
 function SectionHeader({ title, count, action, onAction }) {
   const { colors } = useTheme();
   return (
-    <View style={{ height: sizes.sectionH, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, marginTop: 8 }}>
+    <View style={{ height: sizes.sectionH, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, marginTop: 8 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        <T size={type.section + 4} weight="semibold">{title}</T>
+        <T size={type.section + 2} weight="semibold">{title}</T>
         <View style={{ minWidth: 30, height: 28, borderRadius: sizes.radiusChip, backgroundColor: colors.base300, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 }}><T size={type.body} weight="bold">{count}</T></View>
       </View>
       {action ? <Pressable onPress={onAction} hitSlop={8} accessibilityRole="button"><T size={15} weight="semibold" color={colors.primary}>{action}</T></Pressable> : null}
@@ -36,7 +36,7 @@ function FilterRow({ label, options, value, onChange }) {
   const { colors } = useTheme();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-      <T size={type.label} weight="bold" color={colors.muted} style={{ width: 48, letterSpacing: 1 }}>{label}</T>
+      <T size={type.label} weight="bold" color={colors.muted} style={{ width: 56, letterSpacing: 1 }}>{label}</T>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
         {options.map(([k, l]) => (
           <Pressable key={k} onPress={() => onChange(k)} accessibilityRole="button" style={{ height: 32, paddingHorizontal: 12, borderRadius: sizes.radiusChip, justifyContent: 'center', backgroundColor: value === k ? colors.selectedBg : colors.base300, borderWidth: 1, borderColor: value === k ? colors.primary : 'transparent' }}>
@@ -59,8 +59,8 @@ function RenameModal({ job, onClose, onSave }) {
           <T size={type.sheet + 2} weight="semibold">Rename</T>
           <TextInput value={v} onChangeText={setV} autoFocus selectTextOnFocus style={{ height: 48, borderRadius: sizes.radiusButton, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.base100, paddingHorizontal: 14, color: colors.text, fontFamily: type.family.regular, fontSize: 16 }} />
           <View style={{ flexDirection: 'row', gap: 12 }}>
-            <Button label="Cancel" variant="secondary" height={46} flex={1} onPress={onClose} />
-            <Button label="Save" height={46} flex={1} disabled={!v.trim()} onPress={() => { onSave(v.trim()); onClose(); }} />
+            <Button label="Cancel" variant="secondary" flex={1} onPress={onClose} />
+            <Button label="Save" flex={1} disabled={!v.trim()} onPress={() => { onSave(v.trim()); onClose(); }} />
           </View>
         </View>
       </View>
@@ -146,10 +146,10 @@ export default function Downloads() {
         {shownDone.length === 0 ? (
           empty || !downloads.completed.length ? (
             <EmptyDashed style={{ padding: 28, margin: 4, gap: 10 }}>
-              <View style={{ width: 88, height: 88, borderRadius: 16, backgroundColor: colors.base300, alignItems: 'center', justifyContent: 'center' }}><Feather name="download" size={36} color={colors.primary} /></View>
-              <T size={type.sheet + 2} weight="semibold" style={{ marginTop: 6 }}>Nothing downloaded yet</T>
+              <View style={{ width: 72, height: 72, borderRadius: 16, backgroundColor: colors.base300, alignItems: 'center', justifyContent: 'center' }}><Feather name="download" size={36} color={colors.primary} /></View>
+              <T size={type.sheet} weight="semibold" style={{ marginTop: 6 }}>Nothing downloaded yet</T>
               <T color={colors.muted} style={{ textAlign: 'center', maxWidth: 280 }}>Share a video link to Pullr or paste one on Home to get started.</T>
-              <Button label="Paste a link" height={52} onPress={() => router.navigate('/')} style={{ marginTop: 6, paddingHorizontal: 28 }} />
+              <Button label="Paste a link" onPress={() => router.navigate('/')} style={{ marginTop: 6, paddingHorizontal: 28 }} />
             </EmptyDashed>
           ) : <T color={colors.muted} style={{ textAlign: 'center', padding: 24 }}>No downloads match your filters.</T>
         ) : shownDone.map((j) => <DoneCard key={j.id} job={j} onPress={() => router.push(`/details/${j.id}`)} onMenu={() => setMenu({ title: j.title, items: doneItems(j) })} />)}
@@ -160,8 +160,8 @@ export default function Downloads() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.base100 }}>
       {layout.phone ? (
-        <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, height: 64 + insets.top, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <T size={type.page + 6} weight="bold">Downloads</T>
+        <View style={{ paddingTop: insets.top + 4, paddingHorizontal: 16, height: 56 + insets.top, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <T size={type.page} weight="bold">Downloads</T>
           <View style={{ flexDirection: 'row' }}>
             <IconButton name="link" label="Add links" onPress={openAddLinks} />
             <IconButton name="search" label="Search" onPress={() => setSearchOpen((s) => !s)} />

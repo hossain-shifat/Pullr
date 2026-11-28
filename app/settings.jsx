@@ -78,7 +78,7 @@ export default function Settings() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.base100 }}>
-      {layout.phone ? <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20, height: 64 + insets.top, justifyContent: 'center' }}><T size={type.page + 6} weight="bold">Settings</T></View> : null}
+      {layout.phone ? <View style={{ paddingTop: insets.top + 4, paddingHorizontal: 16, height: 56 + insets.top, justifyContent: 'center' }}><T size={type.page} weight="bold">Settings</T></View> : null}
       <ScrollView contentContainerStyle={{ padding: 16, gap: 20, maxWidth: 720, width: '100%', alignSelf: 'center', paddingBottom: 40 }}>
         <Group title="APPEARANCE">
           <Row label="Theme" column><Segmented value={prefs.theme} onChange={(theme) => setPrefs({ theme })} options={[['dark', 'Dark'], ['light', 'Light'], ['system', 'System']]} /></Row>

@@ -9,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 const { createLocalEngine } = await import('../src/engine/localEngine.js');
 const { buildOptions } = await import('../src/engine/lib/formats.js');
-const { buildCanonical, toMatroskaXml, msToTimecode } = await import('../src/engine/lib/chapters.js');
+const { buildCanonical, toMatroskaXml, msToTimecode, chaptersFromComments } = await import('../src/engine/lib/chapters.js');
 const { parseUrlLite } = await import('../src/engine/lib/urlCheck.js');
 const { classifyYtdlpError } = await import('../src/engine/lib/errors.js');
 const { safeName } = await import('../src/engine/lib/names.js');
@@ -47,6 +47,20 @@ assert.equal(safeName('../../etc/passwd'), 'etc passwd'); assert.equal(safeName(
 assert.throws(() => validatePatch({ extraArgs: '--exec rm' }));
 assert.throws(() => validatePatch({ folderName: '../x' }));
 assert.deepEqual(parseExtraArgs('--extractor-args youtube:player_client=android_vr --no-check-certificates'), { flags: ['--no-check-certificates'], opts: { '--extractor-args': 'youtube:player_client=android_vr' } });
+// chapters from comments
+const cm = [
+  { text: 'great video!! 1:23 was funny', like_count: 900 },
+  { text: 'Timestamps:\n0:00 Intro\n1:05 Setup\n10:30 Final thoughts', like_count: 3 },
+  { text: 'Intro 0:00\nSetup 1:05\nBuild 2:10\nEnd 9:59', like_count: 1 },
+];
+const cc = chaptersFromComments(cm, 700);
+assert.equal(cc.length, 4); assert.equal(cc[1].title, 'Setup'); assert.equal(cc[1].startTime, 65);
+assert.equal(chaptersFromComments([{ text: '5:00 a\n6:00 b\n7:00 c' }], 700).length, 0); // no 0:00, not pinned
+assert.equal(chaptersFromComments([{ text: '5:00 a\n6:00 b\n7:00 c', is_pinned: true }], 700).length, 3);
+assert.equal(chaptersFromComments([{ text: 'nothing here' }], 700).length, 0);
+const cb = buildCanonical({ duration: 700, description: 'no chapters', _commentChapters: cc });
+assert.equal(cb.source, 'comment'); assert.equal(cb.chapters.length, 4);
+assert.equal(buildCanonical({ duration: 700, description: '0:00 A\n1:00 B\n2:00 C', _commentChapters: cc }).source, 'description');
 console.log('logic tests OK');
 
 // ---------- engine integration test (real ffmpeg + real SQLite, fake yt-dlp/MediaStore) ----------
@@ -182,6 +196,30 @@ assert.ok(slowNative.calls.includes('keepalive') && slowNative.calls.includes('s
 // ffmpeg output parser on real output
 const probe = await exec('ffmpeg', ['-hide_banner', '-i', path.join(media, 'Movies/Pullr', (await fsp.readdir(path.join(media, 'Movies/Pullr')))[0])]);
 const pi = parseFfmpegInfo(probe.stderr); assert.ok(pi.hasVideo && pi.hasAudio && pi.chapters.length === 3 && pi.chapters[1].title === 'Hardware & "Overview"');
+
+// ---- chapters from comment + download fallback (first selector fails, generic one works) ----
+{
+  const noCh = { ...FAKE_INFO, id: 'cm1', chapters: undefined, description: 'no timestamps here' };
+  const withComments = { ...noCh, comments: [{ text: '0:00 Intro\n0:04 Middle\n0:08 End', is_pinned: true }] };
+  const n2 = makeNative();
+  n2.extract = async (url, flags) => JSON.stringify(flags.includes('--write-comments') ? withComments : noCh);
+  const realDl = n2.download.bind(n2); const sels = [];
+  n2.download = async (id, url, flags, opts) => { sels.push(opts['-f']); if (sels.length === 1) throw new Error('ERROR: unable to download video data: HTTP Error 403'); return realDl(id, url, flags, opts); };
+  const { engine: e2 } = makeEngine(n2);
+  const r = await e2.extract('https://youtu.be/cm1');
+  assert.equal(r.chapters.count, 3); assert.equal(r.chapters.source, 'comment');
+  const v = r.options.video.find((x) => x.height === 1080);
+  let jb = await e2.createDownload('https://youtu.be/cm1', v.id);
+  jb = await waitFor(e2, jb.id, ['completed', 'failed']);
+  assert.equal(jb.status, 'completed', JSON.stringify(jb.error)); assert.ok(sels.length >= 2 && sels[1].startsWith('bv*'));
+  assert.equal(jb.chapters.status, 'verified'); assert.equal(jb.chapters.source, 'comment');
+  // final failure keeps technical detail
+  const n3 = makeNative(); n3.download = async () => { throw new Error('ERROR: [youtube] abc: No supported JavaScript runtime could be found'); };
+  const { engine: e3 } = makeEngine(n3);
+  const r3 = await e3.extract('https://youtu.be/abc123'); let f = await e3.createDownload('https://youtu.be/abc123', r3.options.audio[0].id);
+  f = await waitFor(e3, f.id, ['failed']); assert.ok(/JavaScript runtime/.test(f.error.detail), f.error.detail);
+  console.log('comment chapters + fallback OK');
+}
 
 await fsp.rm(root, { recursive: true, force: true });
 console.log('ENGINE E2E OK (real ffmpeg + SQLite)');

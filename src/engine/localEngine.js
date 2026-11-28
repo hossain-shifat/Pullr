@@ -1,6 +1,6 @@
 import { buildOptions } from './lib/formats';
-import { buildCanonical, toFfmetadata } from './lib/chapters';
-import { EngineError, classifyYtdlpError } from './lib/errors';
+import { buildCanonical, toFfmetadata, chaptersFromComments } from './lib/chapters';
+import { EngineError, classifyYtdlpError, errorDetail } from './lib/errors';
 import { parseUrlLite } from './lib/urlCheck';
 import { parseFfmpegInfo, compareChapters } from './lib/ffmpegParse';
 import { safeName, mimeFor, extOf } from './lib/names';
@@ -11,6 +11,19 @@ import { createJobStore } from './lib/jobStore';
 const ACTIVE = new Set(['preparing', 'downloading', 'merging', 'embedding', 'verifying']);
 const UNIT = { B: 1, KiB: 1024, MiB: 1024 ** 2, GiB: 1024 ** 3, TiB: 1024 ** 4 };
 const toPath = (u) => String(u).replace(/^file:\/\//, '');
+const YT_RE = /^https?:\/\/([^/]+\.)?(youtube\.com|youtu\.be|youtube-nocookie\.com)\//i;
+const YT_ANDROID = 'youtube:player_client=android_vr';
+// Errors where trying another client / generic format / newer yt-dlp can help. Everything else is final.
+const RETRYABLE = new Set(['EXTRACT_FAILED', 'NO_FORMATS', 'BOT_CHECK', 'DOWNLOAD_FAILED', 'NETWORK', 'FFMPEG_FAILED']);
+const asEngineError = (e, fallback) => (e instanceof EngineError ? e : new EngineError(classifyYtdlpError(e?.message) || fallback, e?.message));
+/** Merge an --extractor-args value for youtube into existing opts without losing the user's own value. */
+function withExtractorArgs(opts, value) {
+  if (!value) return { ...opts };
+  const cur = opts['--extractor-args'];
+  if (!cur) return { ...opts, '--extractor-args': value };
+  if (/^youtube:/i.test(cur) && /^youtube:/i.test(value)) return { ...opts, '--extractor-args': `${cur};${value.replace(/^youtube:/i, '')}` };
+  return { ...opts, '--extractor-args': cur };
+}
 const isFfmpegMissing = (e) => /NO_FFMPEG|not found/i.test(`${e?.code || ''} ${e?.message || ''}`);
 
 /**
@@ -33,6 +46,7 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
   let keepAlive = false;
   let ffmpegOk = null;
   let lastKeepText = '';
+  let autoUpdated = false;
 
   // ---------------- boot ----------------
   function ensure() {
@@ -84,7 +98,7 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
   const textFor = (live) => `${live.length} download${live.length > 1 ? 's' : ''} · ${Math.round(live.reduce((a, j) => a + (j.progress || 0), 0) / live.length / 5) * 5}%`;
 
   const view = (j) => {
-    const { tmpDir, selector, parts, ...rest } = j;
+    const { tmpDir, selector, parts, clientArgs, ...rest } = j;
     rest.chapters = { ...j.chapters, canonical: undefined };
     let fileMissing = false;
     if (j.status === 'completed') { try { fileMissing = !native.mediaExists(j.contentUri); } catch { fileMissing = true; } }
@@ -115,6 +129,51 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
   }
 
   // ---------------- extraction ----------------
+  async function runExtract(safe, extra, clientArgs, withComments = false) {
+    const flags = [...extra.flags];
+    let opts = withExtractorArgs(extra.opts, clientArgs);
+    if (withComments) { flags.push('--write-comments'); opts = withExtractorArgs(opts, 'youtube:max_comments=60,60,0,0,1;comment_sort=top'); }
+    const raw = await native.extract(safe, flags, opts);
+    const info = JSON.parse(raw.slice(raw.indexOf('{')));
+    return withComments ? info : checkInfo(info);
+  }
+
+  /** Tries the normal client, then (YouTube) an alternative client, then updates yt-dlp once and tries again. */
+  async function extractWithFallback(safe, extra) {
+    const yt = YT_RE.test(safe);
+    const plans = [null];
+    if (yt && !/player_client/.test(settings.extraArgs || '')) plans.push(YT_ANDROID);
+    let lastErr = new EngineError('EXTRACT_FAILED');
+    for (let round = 0; round < 2; round++) {
+      for (const plan of plans) {
+        try {
+          const info = await runExtract(safe, extra, plan);
+          if (!buildOptions(info, { defaultFormat: settings.defaultFormat }).video.length && !buildOptions(info, { defaultFormat: settings.defaultFormat }).audio.length) throw new EngineError('NO_FORMATS');
+          info._clientArgs = plan;
+          return info;
+        } catch (e) {
+          lastErr = e instanceof SyntaxError ? new EngineError('EXTRACT_FAILED', e.message) : asEngineError(e, 'EXTRACT_FAILED');
+          if (!RETRYABLE.has(lastErr.code)) throw lastErr;
+        }
+      }
+      if (round === 0 && !autoUpdated) { autoUpdated = true; try { await native.update('stable'); } catch { break; } } else break;
+    }
+    throw lastErr;
+  }
+
+  /** Chapters sometimes live in a (pinned) comment instead of the description. Best effort, never fails extraction. */
+  async function attachCommentChapters(safe, info, extra) {
+    try {
+      if (!YT_RE.test(safe) || !info.duration || info.comment_count === 0) return;
+      if (buildCanonical(info)) return;
+      const run = runExtract(safe, extra, info._clientArgs, true);
+      const withTimeout = Promise.race([run, new Promise((_, rej) => setTimeout(() => rej(new Error('comments timeout')), 45000))]);
+      const full = await withTimeout;
+      const list = chaptersFromComments(full.comments, info.duration);
+      if (list.length) info._commentChapters = list;
+    } catch { /* comments disabled / blocked / slow: just no chapters */ }
+  }
+
   async function extract(url, refresh = false) {
     await ensure();
     const safe = parseUrlLite(url);
@@ -123,10 +182,8 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     if (!refresh && hit && now() - hit.ts < 10 * 60 * 1000) info = hit.info;
     else {
       const extra = parseExtraArgs(settings.extraArgs);
-      let raw;
-      try { raw = await native.extract(safe, extra.flags, extra.opts); }
-      catch (e) { throw new EngineError(classifyYtdlpError(e?.message) || 'EXTRACT_FAILED', e?.message); }
-      try { info = checkInfo(JSON.parse(raw.slice(raw.indexOf('{')))); } catch (e) { if (e instanceof EngineError) throw e; throw new EngineError('EXTRACT_FAILED'); }
+      info = await extractWithFallback(safe, extra);
+      await attachCommentChapters(safe, info, extra);
       infoCache.set(safe, { info, ts: now() });
       if (infoCache.size > 50) infoCache.delete(infoCache.keys().next().value);
     }
@@ -148,7 +205,7 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
       channel: info.uploader || info.channel || null, sourceId: info.id || null, duration: info.duration || null,
       kind: opt.kind, optionId: opt.id, label: opt.label, container: opt.container, ext: opt.ext,
       vcodec: opt.kind === 'video' ? opt.codec : null, acodec: opt.kind === 'video' ? opt.audioCodec : opt.codec,
-      fps: opt.fps || null, bitrate: opt.bitrate || null, selector: opt.selector, parts: opt.parts || null, needsMerge: !!opt.needsMerge,
+      fps: opt.fps || null, bitrate: opt.bitrate || null, height: opt.height || null, clientArgs: info._clientArgs || null, selector: opt.selector, parts: opt.parts || null, needsMerge: !!opt.needsMerge,
       estSize: opt.size || null,
       status: 'queued', progress: 0, downloaded: 0, total: opt.size || null, speed: null, eta: null, error: null,
       createdAt: now(), completedAt: null,
@@ -159,7 +216,8 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
         canonical: canon || null,
         fromInfo: !!(Array.isArray(info.chapters) && info.chapters.length),
         status: canon ? 'pending' : 'none', qtTrack: null,
-        message: canon ? null : opt.kind === 'video' ? 'Source has no chapters.' : null,
+        source: canon?.source || null,
+        message: canon ? (canon.source === 'comment' ? 'Chapters found in a video comment.' : null) : opt.kind === 'video' ? 'Source has no chapters.' : null,
       },
       media: null,
     };
@@ -213,7 +271,7 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     } catch (e) {
       if (!rt.intent) {
         const err = e instanceof EngineError ? e : new EngineError('DOWNLOAD_FAILED', e?.message);
-        setStatus(job, 'failed', { speed: null, eta: null, error: { code: err.code, message: err.message } });
+        setStatus(job, 'failed', { speed: null, eta: null, error: { code: err.code, message: err.message, detail: errorDetail(err.detail) } });
       }
     } finally {
       if (running.get(job.id) === rt) running.delete(job.id);
@@ -221,29 +279,67 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     }
   }
 
-  async function runDownload(job, rt) {
+  function downloadPlans(job) {
+    const yt = YT_RE.test(job.url);
+    const userClient = /player_client/.test(settings.extraArgs || '');
+    const h = job.height;
+    const generic = job.kind === 'video' ? (h ? `bv*[height<=${h}]+ba/b[height<=${h}]/bv*+ba/b` : 'bv*+ba/b') : 'ba/ba*';
+    const plans = [{ selector: job.selector, ext: job.ext, client: job.clientArgs }];
+    plans.push({ selector: generic, ext: job.kind === 'video' ? 'mkv' : job.ext, client: job.clientArgs });
+    if (yt && !userClient && job.clientArgs !== YT_ANDROID) plans.push({ selector: generic, ext: job.kind === 'video' ? 'mkv' : job.ext, client: YT_ANDROID });
+    return plans;
+  }
+
+  async function attemptDownload(job, rt, plan) {
     const s = settings;
     const flags = ['--no-playlist', '--no-warnings', '--newline', '--continue', '--no-mtime'];
-    const opts = {
-      '-f': job.selector, '-o': `${toPath(job.tmpDir)}media.%(ext)s`,
+    let opts = {
+      '-f': plan.selector, '-o': `${toPath(job.tmpDir)}media.%(ext)s`,
       '--retries': '5', '--fragment-retries': '5', '--socket-timeout': '30', '--max-filesize': '20G',
     };
     if (s.bandwidthLimit) opts['--limit-rate'] = s.bandwidthLimit;
-    if (job.kind === 'video') { opts['--merge-output-format'] = job.ext; opts['--remux-video'] = job.ext; }
+    if (job.kind === 'video') { opts['--merge-output-format'] = plan.ext; opts['--remux-video'] = plan.ext; }
     if (job.kind === 'video' && job.chapters.canonical && job.chapters.fromInfo && !(await hasFfmpeg())) flags.push('--embed-chapters'); // fallback
     const extra = parseExtraArgs(s.extraArgs);
-    flags.push(...extra.flags); Object.assign(opts, extra.opts);
-
-    setStatus(job, 'downloading');
+    flags.push(...extra.flags);
+    opts = withExtractorArgs({ ...opts, ...extra.opts }, plan.client);
     try {
       const res = await native.download(job.id, job.url, flags, opts);
       if (rt.intent) return null;
-      if (res.exitCode !== 0) throw new EngineError(classifyYtdlpError(`${res.err} ${res.out}`) || 'DOWNLOAD_FAILED', res.err);
+      if (res.exitCode !== 0) throw new EngineError(classifyYtdlpError(`${res.err} ${res.out}`) || 'DOWNLOAD_FAILED', `${res.err} ${res.out}`);
     } catch (e) {
       if (rt.intent) return null;
-      if (e instanceof EngineError) throw e;
-      throw new EngineError(classifyYtdlpError(e?.message) || 'DOWNLOAD_FAILED', e?.message);
+      throw asEngineError(e, 'DOWNLOAD_FAILED');
     }
+    return true;
+  }
+
+  async function runDownload(job, rt) {
+    setStatus(job, 'downloading');
+    const plans = downloadPlans(job);
+    let lastErr = new EngineError('DOWNLOAD_FAILED');
+    let ok = false;
+    for (let i = 0; i < plans.length && !ok; i++) {
+      const plan = plans[i];
+      if (i > 0) { // fresh progress state for the retry; partial files of the old plan are ignored
+        Object.assign(rt, { base: 0, lastTotal: 0, streamIndex: 0 });
+        Object.assign(job, { progress: 0, downloaded: 0, parts: null, ext: plan.ext, container: plan.ext.toUpperCase() });
+        await fs.remove(job.tmpDir); await fs.mkdir(job.tmpDir);
+      }
+      try {
+        const r = await attemptDownload(job, rt, plan);
+        if (rt.intent) return null;
+        ok = !!r;
+      } catch (e) {
+        lastErr = e;
+        if (!RETRYABLE.has(e.code)) throw e;
+        if (i === plans.length - 1 && !autoUpdated) { // last resort: newer yt-dlp, then one more go with the safest plan
+          autoUpdated = true;
+          try { await native.update('stable'); plans.push(plans[plans.length - 1]); } catch { /* offline: give up below */ }
+        }
+      }
+    }
+    if (!ok) throw lastErr;
     const names = (await fs.readDir(job.tmpDir)).filter((n) => n.startsWith('media.') && !/\.(part|ytdl|temp)$/.test(n) && !/\.f\d+\./.test(n));
     if (!names.length) throw new EngineError('DOWNLOAD_FAILED', 'no output file');
     let best = names[0]; let bestSize = -1;

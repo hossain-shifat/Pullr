@@ -95,7 +95,7 @@ export function AppProvider({ children }) {
         const before = prevStatus.current[j.id];
         if (before && before !== j.status) {
           if (j.status === 'completed') { showToast(`Downloaded: ${j.title}`, 'success'); notify('Download completed', j.title); }
-          else if (j.status === 'failed') { showToast(`Failed: ${j.error?.message || j.title}`, 'error'); notify('Download failed', j.error?.message || j.title); }
+          else if (j.status === 'failed') { showToast(`Failed: ${j.error?.message || j.title}${j.error?.detail ? ` (${j.error.detail.slice(0, 120)})` : ''}`, 'error'); notify('Download failed', j.error?.message || j.title); }
           else if (j.status === 'cancelled') showToast('Download cancelled', 'info');
         }
         prevStatus.current[j.id] = j.status;

@@ -32,10 +32,10 @@ export function CountBadge({ count, size = 20 }) {
   );
 }
 
-export function Logo({ size = 40, withText = true, textSize = 24 }) {
+export function Logo({ size = 32, withText = true, textSize = 20 }) {
   const { colors } = useTheme();
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
       <View style={{ width: size, height: size, borderRadius: size * 0.22, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' }}>
         <Feather name="download" size={size * 0.55} color={colors.primaryContent} />
       </View>
@@ -49,9 +49,9 @@ export function StorageChip() {
   const { health } = useApp();
   const free = health?.storage?.free;
   return (
-    <View style={{ height: 40, paddingHorizontal: 14, borderRadius: sizes.radiusButton, backgroundColor: colors.base300, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-      <Feather name="hard-drive" size={16} color={colors.muted} />
-      <T size={type.body} weight="semibold">{free != null ? `${fmtBytes(free)} free` : '— free'}</T>
+    <View style={{ height: 32, paddingHorizontal: 10, borderRadius: sizes.radiusButton, backgroundColor: colors.base300, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+      <Feather name="hard-drive" size={14} color={colors.muted} />
+      <T size={type.meta + 1} weight="semibold">{free != null ? `${fmtBytes(free)} free` : '— free'}</T>
     </View>
   );
 }

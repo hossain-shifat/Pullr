@@ -7,17 +7,50 @@ export function parseTimestamp(h, m, s) {
   return (h ? parseInt(h, 10) : 0) * 3600 + parseInt(m, 10) * 60 + parseInt(s, 10);
 }
 
-function parseDescription(desc = '') {
+// "Intro 0:00" style (timestamp at end of line) - common in comments.
+const TS_TRAIL = /^\s*[-•*\u2022]?\s*(.+?)\s*[-–—:|(\[]*\s*[(\[]?(\d{1,2}:)?(\d{1,2}):(\d{2})[)\]]?\s*$/;
+
+function parseLines(text = '', allowTrailing = false) {
   const out = [];
-  for (const line of desc.split(/\r?\n/)) {
-    const m = line.match(TS_LINE);
-    if (!m) continue;
-    const t = parseTimestamp(m[1]?.replace(':', ''), m[2], m[3]);
-    out.push({ title: m[4], startTime: t });
+  for (const line of String(text).split(/\r?\n/)) {
+    let m = line.match(TS_LINE);
+    if (m) { out.push({ title: m[4], startTime: parseTimestamp(m[1]?.replace(':', ''), m[2], m[3]) }); continue; }
+    if (allowTrailing && (m = line.match(TS_TRAIL))) out.push({ title: m[1], startTime: parseTimestamp(m[2]?.replace(':', ''), m[3], m[4]) });
   }
+  return out;
+}
+
+function parseDescription(desc = '') {
+  const out = parseLines(desc);
   // YouTube-style rule: first chapter must start at 0 and need >= 3 entries.
   if (out.length >= 3 && out[0].startTime === 0) return out;
   return [];
+}
+
+/**
+ * Some creators put chapters in a (pinned) comment instead of the description.
+ * Picks the best candidate comment: pinned / by the uploader first, then most timestamp lines, then likes.
+ * Needs >= 3 strictly increasing timestamps. Returns [{title,startTime}] or [].
+ */
+export function chaptersFromComments(comments, duration = 0) {
+  if (!Array.isArray(comments)) return [];
+  let best = null;
+  for (const c of comments) {
+    if (!c || typeof c.text !== 'string') continue;
+    const raw = parseLines(c.text, true);
+    const list = [];
+    for (const e of raw) {
+      if (duration && e.startTime >= duration) continue;
+      if (list.length && e.startTime <= list[list.length - 1].startTime) continue;
+      list.push({ title: e.title.replace(/\s+/g, ' ').trim(), startTime: e.startTime });
+    }
+    if (list.length < 3 || raw.length - list.length > raw.length * 0.3) continue;
+    const trusted = !!(c.is_pinned || c.author_is_uploader);
+    if (list[0].startTime !== 0 && !trusted) continue;
+    const score = list.length * 10 + (c.is_pinned ? 1000 : 0) + (c.author_is_uploader ? 500 : 0) + Math.min(Number(c.like_count) || 0, 99) / 100;
+    if (!best || score > best.score) best = { score, list };
+  }
+  return best ? best.list : [];
 }
 
 const ISO3 = { en: 'eng', bn: 'ben', es: 'spa', fr: 'fre', de: 'ger', pt: 'por', ru: 'rus', ja: 'jpn', ko: 'kor', zh: 'chi', ar: 'ara', hi: 'hin', it: 'ita', tr: 'tur', id: 'ind' };
@@ -29,6 +62,11 @@ export function buildCanonical(info) {
   let raw = Array.isArray(info.chapters) && info.chapters.length
     ? info.chapters.map((c) => ({ title: c.title, startTime: Number(c.start_time), endTime: c.end_time != null ? Number(c.end_time) : null }))
     : parseDescription(info.description).map((c) => ({ ...c, endTime: null }));
+  let source = Array.isArray(info.chapters) && info.chapters.length ? 'metadata' : 'description';
+  if (!raw.length && Array.isArray(info._commentChapters) && info._commentChapters.length) {
+    raw = info._commentChapters.map((c) => ({ title: c.title, startTime: Number(c.startTime), endTime: null }));
+    source = 'comment';
+  }
   if (!raw.length) return null;
 
   const language = (info.language || 'en').slice(0, 2).toLowerCase();
@@ -57,7 +95,7 @@ export function buildCanonical(info) {
     if (!(c.title || '').trim()) warnings.push('empty title replaced');
     return { id: `chapter-${String(i + 1).padStart(3, '0')}`, title, startTime: round3(c.startTime), endTime: round3(end), language };
   });
-  return { schema: 'universal-video-chapters', version: 1, duration, language, chapters, warnings };
+  return { schema: 'universal-video-chapters', version: 1, duration, language, source, chapters, warnings };
 }
 const round3 = (n) => Math.round(n * 1000) / 1000;
 

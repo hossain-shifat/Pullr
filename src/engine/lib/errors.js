@@ -51,3 +51,11 @@ export function classifyYtdlpError(stderr = '') {
   if (/timed out|timeout|connection reset|temporary failure|network is unreachable|unable to download|name or service not known|getaddrinfo|ssl|unknownhost|unable to resolve/.test(s)) return 'NETWORK';
   return null;
 }
+
+/** Short, user-visible technical detail: prefers yt-dlp "ERROR:" lines, else the tail of the text. */
+export function errorDetail(text = '') {
+  const t = String(text || '').replace(/\x1b\[[0-9;]*m/g, '');
+  const lines = t.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const errs = lines.filter((l) => /^ERROR:/i.test(l) || /error/i.test(l));
+  return (errs.length ? errs.slice(-2) : lines.slice(-2)).join(' | ').slice(0, 400);
+}

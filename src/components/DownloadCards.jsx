@@ -61,13 +61,13 @@ export function DoneCard({ job, onMenu, onPress }) {
       <View style={{ flex: 1, gap: 6 }}>
         <T size={type.option + 1} weight="semibold" numberOfLines={1}>{job.title}</T>
         <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
-          <Chip tone="primary" label={job.label} style={{ height: 28, justifyContent: 'center' }} />
-          <Chip tone="neutral" label={job.container} style={{ height: 28, justifyContent: 'center' }} />
-          {job.fileSize ? <Chip tone="neutral" label={fmtBytes(job.fileSize)} style={{ height: 28, justifyContent: 'center' }} /> : null}
+          <Chip tone="primary" label={job.label} style={{ height: 24, justifyContent: 'center' }} />
+          <Chip tone="neutral" label={job.container} style={{ height: 24, justifyContent: 'center' }} />
+          {job.fileSize ? <Chip tone="neutral" label={fmtBytes(job.fileSize)} style={{ height: 24, justifyContent: 'center' }} /> : null}
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          {job.fileMissing ? <Chip tone="error" icon="alert-triangle" label="File missing" style={{ height: 28, justifyContent: 'center' }} /> : (
-            <Chip tone="neutral" icon="clock" label={fmtDuration(job.duration)} style={{ height: 28, justifyContent: 'center' }} />
+          {job.fileMissing ? <Chip tone="error" icon="alert-triangle" label="File missing" style={{ height: 24, justifyContent: 'center' }} /> : (
+            <Chip tone="neutral" icon="clock" label={fmtDuration(job.duration)} style={{ height: 24, justifyContent: 'center' }} />
           )}
           <T size={type.body} color={colors.muted}>{fmtRelativeDay(job.completedAt)}</T>
         </View>

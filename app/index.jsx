@@ -17,7 +17,7 @@ import { FormatTable } from '../src/components/FormatTable';
 function PhoneHeader() {
   const insets = useSafeAreaInsets();
   return (
-    <View style={{ paddingTop: insets.top + 12, paddingHorizontal: 16, paddingBottom: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+    <View style={{ paddingTop: insets.top + 12, paddingHorizontal: 16, paddingBottom: 12, minHeight: 56 + insets.top, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
       <Logo />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><StorageChip /><ThemeToggle /></View>
     </View>
@@ -41,7 +41,7 @@ function UrlEntry() {
         <Card padded style={{ borderColor: colors.warning, gap: 10 }}>
           <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}><Feather name="alert-triangle" size={18} color={colors.warning} /><T size={type.option} weight="semibold">Download engine not ready</T></View>
           <T color={colors.muted}>{engineError.message}</T>
-          <Button label="Open Settings" variant="secondary" height={44} onPress={() => router.navigate('/settings')} />
+          <Button label="Open Settings" variant="secondary" onPress={() => router.navigate('/settings')} />
         </Card>
       ) : null}
       <Card padded style={{ gap: 12 }}>
@@ -53,8 +53,8 @@ function UrlEntry() {
           {text ? <IconButton name="x" label="Clear" onPress={() => setText('')} /> : null}
         </View>
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Button label="Paste" icon="clipboard" variant="secondary" height={48} flex={1} onPress={paste} />
-          <Button label="Analyze" height={48} flex={1.4} disabled={!text.trim()} onPress={submit} />
+          <Button label="Paste" icon="clipboard" variant="secondary" flex={1} onPress={paste} />
+          <Button label="Analyze" flex={1.4} disabled={!text.trim()} onPress={submit} />
         </View>
         <Pressable onPress={openAddLinks} accessibilityRole="button" style={{ alignSelf: 'center', minHeight: 44, justifyContent: 'center' }}>
           <T weight="semibold" color={colors.primary}>Add several links</T>
@@ -84,12 +84,12 @@ function ErrorState() {
   const { media, clearMedia, analyze } = useApp();
   return (
     <Card padded style={{ gap: 12, borderColor: colors.error }}>
-      <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}><Feather name="alert-circle" size={20} color={colors.error} /><T size={type.option + 1} weight="semibold">Could not analyze this link</T></View>
+      <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}><Feather name="alert-circle" size={20} color={colors.error} /><T size={type.option + 1} weight="semibold" style={{ flex: 1 }}>Could not analyze this link</T></View>
       <T color={colors.muted}>{media.error?.message}</T>
       <T size={type.meta} color={colors.muted} numberOfLines={1}>{media.url}</T>
       <View style={{ flexDirection: 'row', gap: 8 }}>
-        <Button label="New link" variant="secondary" height={46} flex={1} onPress={clearMedia} />
-        {media.error?.code !== 'UNSUPPORTED_URL' && media.error?.code !== 'INVALID_URL' ? <Button label="Try again" height={46} flex={1} onPress={() => analyze(media.url)} /> : null}
+        <Button label="New link" variant="secondary" flex={1} onPress={clearMedia} />
+        {media.error?.code !== 'UNSUPPORTED_URL' && media.error?.code !== 'INVALID_URL' ? <Button label="Try again" flex={1} onPress={() => analyze(media.url)} /> : null}
       </View>
     </Card>
   );
@@ -100,8 +100,8 @@ function ChaptersModal({ visible, onClose, chapters }) {
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
       <Pressable style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' }} onPress={onClose}>
-        <Pressable style={{ maxHeight: '80%', backgroundColor: colors.base100, borderTopLeftRadius: sizes.radiusSheet, borderTopRightRadius: sizes.radiusSheet, padding: 16 }}>
-          <ScrollView><ChaptersPanel chapters={chapters} all /></ScrollView>
+        <Pressable style={{ maxHeight: '80%', backgroundColor: colors.base100, borderTopLeftRadius: sizes.radiusSheet, borderTopRightRadius: sizes.radiusSheet, padding: 16, paddingBottom: 24 }}>
+          <ScrollView showsVerticalScrollIndicator={false}><ChaptersPanel chapters={chapters} all /></ScrollView>
         </Pressable>
       </Pressable>
     </Modal>
@@ -136,15 +136,15 @@ export default function Home() {
     return (
       <View style={{ flex: 1, backgroundColor: colors.base100 }}>
         <PhoneHeader />
-        <ScrollView contentContainerStyle={{ paddingHorizontal: pad, paddingBottom: 16, gap: 16 }}>
+        <ScrollView contentContainerStyle={{ paddingHorizontal: pad, paddingTop: 4, paddingBottom: 20, gap: 16 }}>
           <SourceRow media={media} onClear={clearMedia} status="ready" />
           <MediaCard data={data} onPreviewChapters={() => setChap(true)}>
             <QuickPick data={data} selectedId={selectedId} onSelect={setSelectedId} />
           </MediaCard>
         </ScrollView>
-        <View style={{ flexDirection: 'row', gap: 12, padding: 16, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.base100 }}>
-          <Button label="Choose quality" variant="secondary" height={56} flex={1} onPress={() => setSheet(true)} />
-          <Button label="Download" icon="download" height={56} flex={1.6} disabled={!selectedOption} loading={creating} onPress={startDownload} />
+        <View style={{ flexDirection: 'row', gap: 12, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.base100 }}>
+          <Button label="Quality" icon="sliders" variant="secondary" flex={1} onPress={() => setSheet(true)} />
+          <Button label="Download" icon="download" flex={1.5} disabled={!selectedOption} loading={creating} onPress={startDownload} />
         </View>
         <QualitySheet visible={sheet} onClose={() => setSheet(false)} />
         <ChaptersModal visible={chap} onClose={() => setChap(false)} chapters={data.chapters} />

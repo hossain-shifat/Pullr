@@ -35,7 +35,7 @@ export function buildExtractResponse(info, settings, url) {
     channel: info.uploader || info.channel || null,
     viewCount: info.view_count ?? null,
     duration: info.duration || null,
-    chapters: canon ? { count: canon.chapters.length, list: canon.chapters.map(({ title, startTime, endTime }) => ({ title, startTime, endTime })) } : { count: 0, list: [] },
+    chapters: canon ? { count: canon.chapters.length, source: canon.source, list: canon.chapters.map(({ title, startTime, endTime }) => ({ title, startTime, endTime })) } : { count: 0, list: [] },
     subtitles: Object.keys(info.subtitles || {}).slice(0, 40),
     formatCount: options.video.length + options.audio.length,
     options,

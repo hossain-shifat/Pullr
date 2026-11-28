@@ -57,17 +57,17 @@ export default function Details() {
           <Card>
             <Thumb uri={job.thumbnail} width="100%" radius={0} style={{ aspectRatio: 16 / 9 }} />
             <View style={{ padding: 16, gap: 10 }}>
-              <T size={type.sheet + 2} weight="semibold">{job.title}</T>
+              <T size={type.sheet} weight="semibold" style={{ lineHeight: 24 }}>{job.title}</T>
               <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
                 <Chip tone="primary" label={job.label} /><Chip label={job.container} />
                 {job.status === 'completed' ? <Chip tone="success" icon="check" label="Completed" /> : <Chip tone={job.status === 'failed' ? 'error' : 'neutral'} label={STAGE_LABEL[job.status] || job.status} />}
               </View>
-              {job.status !== 'completed' ? <><ProgressBar value={job.progress} color={job.status === 'failed' ? colors.error : colors.primary} /><T color={colors.muted}>{`${job.progress}%${job.error ? ` · ${job.error.message}` : ''}`}</T></> : null}
+              {job.status !== 'completed' ? <><ProgressBar value={job.progress} color={job.status === 'failed' ? colors.error : colors.primary} /><T color={colors.muted}>{`${job.progress}%${job.error ? ` · ${job.error.message}` : ''}`}</T>{job.error?.detail ? <T size={12} color={colors.muted} selectable>{`Details: ${job.error.detail}`}</T> : null}</> : null}
             </View>
           </Card>
           {job.status === 'completed' && job.hasFile ? (
             <View style={{ flexDirection: 'row', gap: 8 }}>
-              <Button label="Play" icon="play" height={48} flex={1} onPress={() => setPlay(true)} />
+              <Button label="Play" icon="play" flex={1} onPress={() => setPlay(true)} />
               <Button label="Open" icon="external-link" variant="secondary" height={48} flex={1} onPress={() => act(openJobFile)} />
               <Button label="Share" icon="share-2" variant="secondary" height={48} flex={1} onPress={() => act(shareJobFile)} />
             </View>
@@ -92,16 +92,16 @@ export default function Details() {
             <Card>
               <View style={{ padding: 16, gap: 8 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                  <T size={type.section + 2} weight="semibold" style={{ flex: 1 }}>Chapters</T>
+                  <T size={type.section} weight="semibold" style={{ flex: 1 }}>Chapters</T>
                   <Chip tone="chapters" icon="bookmark" label={String(ch?.count || 0)} />
                 </View>
                 <Chip tone={chTone} label={chText} style={{ alignSelf: 'flex-start', height: 'auto', paddingVertical: 4 }} />
               </View>
-              {ch?.list?.length ? <><Divider /><View style={{ padding: 16 }}>
+              {ch?.list?.length ? <><Divider /><View style={{ paddingHorizontal: 16, paddingVertical: 4 }}>
                 {ch.list.map((c, i) => (
-                  <View key={i} style={{ flexDirection: 'row', gap: 12, height: 34, alignItems: 'center' }}>
-                    <T color={colors.muted} style={{ width: 56 }}>{fmtTimestamp(c.startTime)}</T>
-                    <T numberOfLines={1} style={{ flex: 1 }}>{c.title}</T>
+                  <View key={i} style={{ flexDirection: 'row', gap: 12, minHeight: 40, paddingVertical: 10, alignItems: 'flex-start', borderTopWidth: i ? 1 : 0, borderTopColor: colors.line }}>
+                    <T size={type.body} weight="medium" color={colors.muted} style={{ width: 62, lineHeight: 20, fontVariant: ['tabular-nums'] }}>{fmtTimestamp(c.startTime)}</T>
+                    <T size={type.body} numberOfLines={2} style={{ flex: 1, lineHeight: 20 }}>{c.title}</T>
                   </View>))}
               </View></> : null}
             </Card>

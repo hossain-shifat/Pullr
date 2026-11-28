@@ -26,8 +26,8 @@ export function ClipboardBanner() {
         </View>
       </View>
       <View style={{ flexDirection: 'row', gap: 8 }}>
-        <Button label="Dismiss" variant="secondary" height={44} flex={1} onPress={dismissClipboard} />
-        <Button label="Analyze" height={44} flex={1} onPress={acceptClipboard} />
+        <Button label="Dismiss" variant="secondary" flex={1} onPress={dismissClipboard} />
+        <Button label="Analyze" flex={1} onPress={acceptClipboard} />
       </View>
     </View>
   );

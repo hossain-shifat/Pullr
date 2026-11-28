@@ -38,8 +38,9 @@ export function Chip({ label, tone = 'neutral', icon, style }) {
 
 export const ChaptersBadge = ({ count }) => <Chip tone="chapters" icon="bookmark" label={String(count)} />;
 
-export function Button({ label, icon, onPress, variant = 'primary', disabled, loading, style, height = 52, flex }) {
+export function Button({ label, icon, onPress, variant = 'primary', disabled, loading, style, height = 48, flex }) {
   const { colors } = useTheme();
+  const h = Math.min(height, 48); // buttons never taller than 48
   const primary = variant === 'primary';
   const bg = primary ? (disabled ? colors.base300 : colors.primary) : colors.base300;
   const fg = primary ? (disabled ? colors.muted : colors.primaryContent) : colors.text;
@@ -50,14 +51,14 @@ export function Button({ label, icon, onPress, variant = 'primary', disabled, lo
       disabled={disabled || loading}
       onPress={onPress}
       style={({ pressed, focused }) => [{
-        height, minWidth: sizes.tap, borderRadius: sizes.radiusButton, backgroundColor: bg,
+        height: h, minWidth: sizes.tap, borderRadius: sizes.radiusButton, backgroundColor: bg,
         borderWidth: primary ? 0 : 1, borderColor: colors.line, opacity: pressed ? 0.85 : 1,
-        flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 16,
+        flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 16,
         flex, outlineWidth: focused ? 2 : 0, outlineColor: colors.primary,
       }, style]}
     >
-      {loading ? <ActivityIndicator color={fg} /> : icon ? <Feather name={icon} size={20} color={fg} /> : null}
-      <T size={16} weight="semibold" color={fg} style={{ textAlign: 'center', flexShrink: 1 }}>{label}</T>
+      {loading ? <ActivityIndicator color={fg} /> : icon ? <Feather name={icon} size={18} color={fg} /> : null}
+      <T size={15} weight="semibold" color={fg} style={{ textAlign: 'center', flexShrink: 1 }}>{label}</T>
     </Pressable>
   );
 }

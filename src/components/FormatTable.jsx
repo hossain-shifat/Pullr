@@ -44,7 +44,7 @@ function Row({ o, cols, desktop, selected, onPress, chapterCount }) {
     if (k === 'codec') return <T key={k} size={type.body} style={{ flex: cols.codec }}>{o.codec || '—'}</T>;
     if (k === 'rate') return <T key={k} size={type.body} color={colors.muted} style={{ flex: cols.rate }}>{audio ? (o.bitrate ? `~${o.bitrate} kbps` : '—') : o.fps ? `${o.fps} FPS` : '—'}</T>;
     if (k === 'chapters') return <View key={k} style={{ flex: cols.chapters }}>{!audio && o.chapters ? <ChaptersBadge count={chapterCount} /> : <T color={colors.muted}>—</T>}</View>;
-    return <View key={k} style={{ flex: cols.size, alignItems: 'flex-end' }}>{size ? <T size={15} weight="semibold">{size}</T> : <T size={type.meta} color={colors.muted} style={{ textAlign: 'right' }}>{'Size\nunavailable'}</T>}</View>;
+    return <View key={k} style={{ flex: cols.size, alignItems: 'flex-end' }}>{size ? <T size={15} weight="semibold">{size}</T> : <T size={type.meta} color={colors.muted} style={{ textAlign: 'right' }}>{'n/a'}</T>}</View>;
   };
   return (
     <Pressable accessibilityRole="radio" accessibilityState={{ selected }} onPress={onPress}
@@ -71,13 +71,13 @@ export function FormatTable() {
   const dest = selectedOption && fmtEst(selectedOption.size);
   return (
     <Card style={{ flex: 1, borderRadius: sizes.radiusPanel }}>
-      <View style={{ height: 64, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: colors.line }}>
-        <T size={type.section + 2} weight="semibold">Available formats</T>
+      <View style={{ height: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: colors.line }}>
+        <T size={type.section} weight="semibold">Available formats</T>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
           <T size={type.meta + 1} color={colors.muted}>{`${total} formats`}</T>
           <View style={{ flexDirection: 'row', borderWidth: 1, borderColor: colors.line, borderRadius: sizes.radiusButton, overflow: 'hidden' }}>
             {['all', 'video', 'audio'].map((f) => (
-              <Pressable key={f} onPress={() => setFilter(f)} accessibilityRole="button" style={{ height: 34, paddingHorizontal: 16, justifyContent: 'center', backgroundColor: filter === f ? colors.base300 : 'transparent' }}>
+              <Pressable key={f} onPress={() => setFilter(f)} accessibilityRole="button" style={{ height: 32, paddingHorizontal: 14, justifyContent: 'center', backgroundColor: filter === f ? colors.base300 : 'transparent' }}>
                 <T size={type.body} weight={filter === f ? 'bold' : 'medium'} color={filter === f ? colors.text : colors.muted}>{f[0].toUpperCase() + f.slice(1)}</T>
               </Pressable>
             ))}
@@ -96,7 +96,7 @@ export function FormatTable() {
           <SelectionSummary option={selectedOption} chapterCount={cc} />
           {selectedOption ? <T size={type.meta} color={colors.muted}>{`${dest ? `${dest} est. · ` : ''}saves to ${selectedOption.kind === 'video' ? 'Movies' : 'Music'}/${engineSettings?.folderName || 'Pullr'}`}</T> : null}
         </View>
-        <Button label="Download" icon="download" height={48} disabled={!selectedOption} loading={creating} onPress={startDownload} />
+        <Button label="Download" icon="download" style={{ paddingHorizontal: 24 }} disabled={!selectedOption} loading={creating} onPress={startDownload} />
       </View>
     </Card>
   );

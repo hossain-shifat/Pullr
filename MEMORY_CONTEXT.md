@@ -81,6 +81,16 @@ Internet is used only to talk to the media platforms themselves (yt-dlp) and to 
 - NOT done: compile Kotlin, APK build, device run, UI pixel compare, real yt-dlp downloads.
 
 ## Build log
+### v2.2.0 — comment chapters + download resilience
+- Chapters now also read from YouTube comments (pinned/uploader first, >=3 increasing timestamps, `0:00` required unless pinned/uploader). Best-effort second yt-dlp call with `--write-comments` only when metadata+description have no chapters. `chapters.source` = metadata|description|comment.
+- Extract fallback: default client -> `youtube:player_client=android_vr` -> auto `update('stable')` once -> retry. Chosen client stored on job (`clientArgs`) so format ids match at download.
+- Download fallback plans: original selector -> generic height-based selector (MKV) -> generic + android_vr -> auto-update + retry. Final error keeps technical `error.detail` (shown on Details page + toast).
+- Tests added (`npm test`): comment parsing, comment-chapter e2e, fallback e2e, detail kept. NOT verified on a device.
+
+### v2.2.1 — build fix + UI polish
+- package.json now lists ALL SDK 58 deps (versions from expo bundledNativeModules) + `.npmrc legacy-peer-deps=true` + lockfile; app.json has `owner` + `extra.eas.projectId`. Verified: clean `npm install`, `expo config --type introspect` loads all plugins.
+- UI: buttons capped at 48px (15px text), chips 24px, smaller headings/titles, constant-border option rows, chapter list rebuilt as timeline (fixed 62px tabular timestamp column, 2-line titles), tighter header/footer spacing.
+
 ### v2.1.0 — build 9 (SDK 58 + real Kotlin error)
 - REAL Kotlin error (first time the `e:` lines were visible): `Unresolved reference 'Coroutine'` (+ cascaded `withContext` errors). Fixed by removing the `Coroutine {}` helper and using the documented Expo `AsyncFunction { args..., promise: Promise -> }` with a module `CoroutineScope(Dispatchers.IO)`.
 - Project was SDK 54 while the user's Expo Go and latest SDK are **58**; user ran `npm install expo@^58` on top of SDK 54 pins -> mixed versions -> blue screen in Expo Go and `Unable to resolve "react-native/asset-registry"`. Fix: package.json now lists only `expo ^58` (+font+babel core); all Expo packages are installed with one `npx expo install ...` (official path: `npx expo install expo@^58.0.0 --fix`).

@@ -27,10 +27,10 @@ export const sizes = {
   radiusChip: 4, radiusCard: 6, radiusButton: 8, radiusSheet: 12, radiusPanel: 8,
   downloadCardH: 96, cardMargin: 4, cardPad: 8, preview: 80, menuW: 44, cardGap: 12,
   sectionH: 44, optionH: 56, badgeW: 40, radio: 20, optionGap: 10, optionRowGap: 8,
-  sheetH: 600, sheetHeader: 56, sheetFooterBtn: 52,
+  sheetH: 640, sheetHeader: 56, sheetFooterBtn: 48,
   navH: 64, navIcon: 24, navLabel: 11,
   rail: 72, sidebar: 232, header: 64, sourceCol: 380, panelGap: 24,
-  chipH: 22, tap: 44,
+  chipH: 24, tap: 44,
 };
 
 export const type = {
