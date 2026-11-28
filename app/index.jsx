@@ -9,9 +9,10 @@ import { sizes, type } from '../src/theme/tokens';
 import { useLayout } from '../src/hooks/useLayout';
 import { useApp } from '../src/state/AppContext';
 import { Logo, StorageChip, ThemeToggle, useUi } from '../src/components/Shell';
-import { T, Button, Card, IconButton } from '../src/components/Ui';
+import { T, Button, Card, IconButton, Thumb } from '../src/components/Ui';
 import { SourceRow, MediaCard, QuickPick, ChaptersPanel } from '../src/components/MediaCard';
 import { QualitySheet } from '../src/components/QualitySheet';
+import { CommentChaptersCard } from '../src/components/CommentPicker';
 import { FormatTable } from '../src/components/FormatTable';
 
 function PhoneHeader() {
@@ -69,8 +70,16 @@ function Analyzing() {
   const { media, clearMedia } = useApp();
   return (
     <View style={{ gap: 16 }}>
-      <SourceRow media={media} onClear={clearMedia} status="analyzing" />
-      <Card padded style={{ alignItems: 'center', gap: 14, paddingVertical: 40 }}>
+      {media.preview ? (
+        <Card>
+          <Thumb uri={media.preview.thumbnail} width="100%" radius={0} style={{ aspectRatio: 16 / 9 }} />
+          <View style={{ padding: 16, gap: 4 }}>
+            <T size={type.sheet} weight="semibold" numberOfLines={2} style={{ lineHeight: 24 }}>{media.preview.title}</T>
+            {media.preview.author ? <T size={type.body} color={colors.muted}>{media.preview.author}</T> : null}
+          </View>
+        </Card>
+      ) : <SourceRow media={media} onClear={clearMedia} status="analyzing" />}
+      <Card padded style={{ alignItems: 'center', gap: 12, paddingVertical: media.preview ? 20 : 40 }}>
         <ActivityIndicator color={colors.primary} size="large" />
         <T size={type.option} weight="semibold">Analyzing link…</T>
         <T color={colors.muted} style={{ textAlign: 'center' }}>Reading formats and chapters from the source.</T>
@@ -137,10 +146,10 @@ export default function Home() {
       <View style={{ flex: 1, backgroundColor: colors.base100 }}>
         <PhoneHeader />
         <ScrollView contentContainerStyle={{ paddingHorizontal: pad, paddingTop: 4, paddingBottom: 20, gap: 16 }}>
-          <SourceRow media={media} onClear={clearMedia} status="ready" />
-          <MediaCard data={data} onPreviewChapters={() => setChap(true)}>
+          <MediaCard data={data} onClear={clearMedia} onPreviewChapters={() => setChap(true)}>
             <QuickPick data={data} selectedId={selectedId} onSelect={setSelectedId} />
           </MediaCard>
+          <CommentChaptersCard data={data} />
         </ScrollView>
         <View style={{ flexDirection: 'row', gap: 12, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.base100 }}>
           <Button label="Quality" icon="sliders" variant="secondary" flex={1} onPress={() => setSheet(true)} />
@@ -155,18 +164,19 @@ export default function Home() {
   // ---- tablet (stacked panels) / desktop (380 source column + fluid table) ----
   return (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: pad, gap: layout.desktop ? sizes.panelGap : 20, paddingBottom: pad + insets.bottom }}>
-      <SourceRow media={media} onClear={clearMedia} status="ready" newLinkLabel="New link" />
       {layout.desktop ? (
         <View style={{ flexDirection: 'row', gap: sizes.panelGap, alignItems: 'flex-start' }}>
           <View style={{ width: sizes.sourceCol, gap: 16 }}>
-            <MediaCard data={data} />
+            <MediaCard data={data} onClear={clearMedia} />
+            <CommentChaptersCard data={data} />
             <ChaptersPanel chapters={data.chapters} />
           </View>
           <View style={{ flex: 1, height: Math.max(560, layout.height - 240) }}><FormatTable /></View>
         </View>
       ) : (
         <>
-          <MediaCard data={data} horizontal />
+          <MediaCard data={data} horizontal onClear={clearMedia} />
+          <CommentChaptersCard data={data} />
           <View style={{ height: 620 }}><FormatTable /></View>
         </>
       )}

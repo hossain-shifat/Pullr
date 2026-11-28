@@ -32,6 +32,18 @@ function parseDescription(desc = '') {
  * Picks the best candidate comment: pinned / by the uploader first, then most timestamp lines, then likes.
  * Needs >= 3 strictly increasing timestamps. Returns [{title,startTime}] or [].
  */
+/** Timestamp list of ONE comment (strictly increasing, inside the video). [] if fewer than `min` usable lines. */
+export function parseCommentChapters(text, duration = 0, min = 2) {
+  const raw = parseLines(text, true);
+  const list = [];
+  for (const e of raw) {
+    if (duration && e.startTime >= duration) continue;
+    if (list.length && e.startTime <= list[list.length - 1].startTime) continue;
+    list.push({ title: e.title.replace(/\s+/g, ' ').trim(), startTime: e.startTime });
+  }
+  return list.length >= min ? list : [];
+}
+
 export function chaptersFromComments(comments, duration = 0) {
   if (!Array.isArray(comments)) return [];
   let best = null;

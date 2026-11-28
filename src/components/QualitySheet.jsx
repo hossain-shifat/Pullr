@@ -5,10 +5,11 @@ import { useTheme } from '../theme/ThemeProvider';
 import { sizes, type } from '../theme/tokens';
 import { useApp } from '../state/AppContext';
 import { fmtEst } from '../lib/format';
-import { T, Chip, ChaptersBadge, Button, IconButton, Radio } from './Ui';
+import { Feather } from '@expo/vector-icons';
+import { T, Chip, ChaptersBadge, Button, IconButton, Radio, Thumb } from './Ui';
 
 /** Option row: 64px min, radius 6, constant 1.5px border (no layout shift on select). Audio selection uses magenta. */
-export function OptionRow({ option, selected, onPress }) {
+export function OptionRow({ option, selected, onPress, thumbnail }) {
   const { colors } = useTheme();
   const audio = option.kind === 'audio';
   const accent = audio ? colors.audio : colors.primary;
@@ -23,14 +24,14 @@ export function OptionRow({ option, selected, onPress }) {
         backgroundColor: selected ? (audio ? colors.audioBg : colors.selectedBg) : colors.base200, marginBottom: 8, padding: 12,
         flexDirection: 'row', alignItems: 'center', gap: 12, opacity: pressed ? 0.9 : 1,
       })}>
-      <View style={{ width: 48, height: 32, borderRadius: sizes.radiusChip, alignItems: 'center', justifyContent: 'center',
-        backgroundColor: selected ? accent : audio ? colors.selectedBg : colors.base300 }}>
-        <T size={type.meta} weight="bold" color={selected ? colors.primaryContent : audio ? colors.audio : colors.text}>{option.container}</T>
-      </View>
+      <Thumb uri={thumbnail} width={64} height={40} radius={sizes.radiusChip}>
+        {audio ? <View style={{ position: 'absolute', right: 3, bottom: 3, width: 18, height: 18, borderRadius: 9, backgroundColor: colors.audio, alignItems: 'center', justifyContent: 'center' }}><Feather name="music" size={10} color={colors.primaryContent} /></View> : null}
+      </Thumb>
       <View style={{ flex: 1, gap: 2 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <T size={type.option + 1} weight="semibold" numberOfLines={1} style={{ flexShrink: 1 }}>{option.label}</T>
-          {option.kind === 'video' && option.chapters ? <ChaptersBadge count={option.chapterCount} /> : null}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          <T size={type.option + 1} weight="semibold" numberOfLines={1}>{option.label}</T>
+          <Chip tone={audio ? 'audio' : selected ? 'solid' : 'neutral'} label={option.container} />
+          {option.kind === 'video' && option.chapters && option.chapterCount ? <ChaptersBadge count={option.chapterCount} /> : null}
         </View>
         <T size={type.meta} color={colors.muted} numberOfLines={1}>{sub}</T>
       </View>
@@ -71,6 +72,7 @@ export function QualitySheet({ visible, onClose }) {
   if (!data) return null;
   const cc = data.chapters.count;
   const decorate = (o) => ({ ...o, chapterCount: cc });
+  const thumb = data.thumbnail;
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
       <Pressable style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end', alignItems: 'center' }} onPress={onClose}>
@@ -84,9 +86,9 @@ export function QualitySheet({ visible, onClose }) {
           </View>
           <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 8 }}>
             {data.options.audio.length ? <><SectionLabel>AUDIO</SectionLabel>
-              {data.options.audio.map((o) => <OptionRow key={o.id} option={decorate(o)} selected={selectedId === o.id} onPress={() => setSelectedId(o.id)} />)}</> : null}
+              {data.options.audio.map((o) => <OptionRow key={o.id} thumbnail={thumb} option={decorate(o)} selected={selectedId === o.id} onPress={() => setSelectedId(o.id)} />)}</> : null}
             {data.options.video.length ? <><SectionLabel>VIDEO</SectionLabel>
-              {data.options.video.map((o) => <OptionRow key={o.id} option={decorate(o)} selected={selectedId === o.id} onPress={() => setSelectedId(o.id)} />)}</> : null}
+              {data.options.video.map((o) => <OptionRow key={o.id} thumbnail={thumb} option={decorate(o)} selected={selectedId === o.id} onPress={() => setSelectedId(o.id)} />)}</> : null}
           </ScrollView>
           <View style={{ borderTopWidth: 1, borderTopColor: colors.line, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12 + insets.bottom, gap: 12, backgroundColor: colors.base100 }}>
             <SelectionSummary option={selectedOption} chapterCount={cc} />

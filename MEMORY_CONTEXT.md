@@ -87,6 +87,13 @@ Internet is used only to talk to the media platforms themselves (yt-dlp) and to 
 - Download fallback plans: original selector -> generic height-based selector (MKV) -> generic + android_vr -> auto-update + retry. Final error keeps technical `error.detail` (shown on Details page + toast).
 - Tests added (`npm test`): comment parsing, comment-chapter e2e, fallback e2e, detail kept. NOT verified on a device.
 
+### v2.3.0 — manual comment chapters, faster analyze, download watchdog
+- RULE: every code change bumps version in `src/version.js` (APP_VERSION/BUILD/RELEASE_NOTES), `app.json`, `package.json`. Settings > About shows version + what's new.
+- Comment chapters are MANUAL: `commentsAvailable` only when description/metadata has no chapters (or to change a pick). Engine: `commentCandidates(url)` (top ~100 comments with >=2 timestamps) + `useCommentChapters(url, id|null)`. UI: `CommentChaptersCard` + `CommentPicker`. No comment fetch at analyze.
+- Analyze speed: removed comment fetch, `--extractor-retries 1`, YouTube client union `default,android_vr`, oEmbed thumbnail+title shown while yt-dlp runs.
+- Download: stall watchdog (150s no output -> kill -> next fallback plan), own speed calc when yt-dlp prints Unknown, `ev.progress` fallback, `error.log` (last 14 yt-dlp lines) shown on Details with Copy.
+- UI: "Ready" source card removed (X on thumbnail = new link), quality rows show video thumbnail + format chip before chapters badge, cards show live speed.
+
 ### v2.2.1 — build fix + UI polish
 - package.json now lists ALL SDK 58 deps (versions from expo bundledNativeModules) + `.npmrc legacy-peer-deps=true` + lockfile; app.json has `owner` + `extra.eas.projectId`. Verified: clean `npm install`, `expo config --type introspect` loads all plugins.
 - UI: buttons capped at 48px (15px text), chips 24px, smaller headings/titles, constant-border option rows, chapter list rebuilt as timeline (fixed 62px tabular timestamp column, 2-line titles), tighter header/footer spacing.

@@ -43,12 +43,18 @@ function Stat({ label, value, border }) {
   );
 }
 
-export function MediaCard({ data, horizontal, children, onPreviewChapters }) {
+export function MediaCard({ data, horizontal, children, onPreviewChapters, onClear }) {
   const { colors } = useTheme();
   const channelInitial = (data.channel || '?')[0].toUpperCase();
   const thumb = (
     <Thumb uri={data.thumbnail} width={horizontal ? '42%' : '100%'} height={horizontal ? undefined : undefined} radius={0} style={horizontal ? { aspectRatio: undefined, alignSelf: 'stretch', minHeight: 180 } : { aspectRatio: 16 / 9 }}>
       <View style={{ position: 'absolute', top: 8, left: 8 }}><Chip tone="dark" label={data.platform} style={{ height: 24, justifyContent: 'center' }} /></View>
+      {onClear ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="New link" onPress={onClear} hitSlop={8}
+          style={{ position: 'absolute', top: 8, right: 8, width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(0,0,0,0.72)', alignItems: 'center', justifyContent: 'center' }}>
+          <Feather name="x" size={18} color="#DBDFDC" />
+        </Pressable>
+      ) : null}
       <View style={{ position: 'absolute', bottom: 8, right: 8 }}><Chip tone="dark" label={fmtDuration(data.duration)} style={{ height: 24, justifyContent: 'center' }} /></View>
     </Thumb>
   );

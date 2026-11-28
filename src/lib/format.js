@@ -17,7 +17,11 @@ export function fmtDuration(sec) {
 }
 export const fmtTimestamp = (sec) => fmtDuration(sec);
 
-export function fmtSpeed(bps) { return bps ? `${(bps / 1024 ** 2).toFixed(1)} MB/s` : null; }
+export function fmtSpeed(bps) {
+  if (!bps || bps < 1) return null;
+  if (bps >= 1024 ** 2) return `${(bps / 1024 ** 2).toFixed(1)} MB/s`;
+  return `${Math.max(1, Math.round(bps / 1024))} KB/s`;
+}
 export function fmtEta(s) { if (s == null) return null; if (s < 60) return `${s}s left`; if (s < 3600) return `${Math.round(s / 60)}m left`; return `${(s / 3600).toFixed(1)}h left`; }
 export function fmtViews(n) {
   if (n == null) return null;

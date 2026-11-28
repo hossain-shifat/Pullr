@@ -10,6 +10,7 @@ import { engine } from '../src/engine';
 import * as IntentLauncher from 'expo-intent-launcher';
 import { T, Button, Card, Divider, ProgressBar } from '../src/components/Ui';
 import { fmtBytes } from '../src/lib/format';
+import { APP_VERSION, BUILD, RELEASE_NOTES } from '../src/version';
 
 function Group({ title, children }) {
   const { colors } = useTheme();
@@ -129,7 +130,16 @@ export default function Settings() {
         </Group>
 
         <Group title="ABOUT">
-          <Row label="Pullr"><T color={colors.muted}>{`v${Constants.expoConfig?.version || '1.0.0'}`}</T></Row>
+          <Row label="Pullr"><T color={colors.muted}>{`v${APP_VERSION} (build ${BUILD})`}</T></Row>
+          <View style={{ padding: 16, gap: 10 }}>
+            <T size={type.option} weight="medium">What's new</T>
+            {RELEASE_NOTES.slice(0, 3).map((r) => (
+              <View key={r.version} style={{ gap: 4 }}>
+                <T size={type.meta} weight="bold" color={colors.primary}>{`v${r.version}`}</T>
+                {r.notes.map((n, i) => <T key={i} size={type.meta} color={colors.muted} style={{ lineHeight: 18 }}>{`• ${n}`}</T>)}
+              </View>
+            ))}
+          </View>
           <Row label="Use responsibly" hint="Only download content you are authorized to download and that complies with platform rules and applicable law. DRM is not circumvented." column><View /></Row>
           <Row label="Open-source components" hint="yt-dlp, FFmpeg, youtubedl-android (GPL-3.0). See NOTICE.md." column><View /></Row>
         </Group>

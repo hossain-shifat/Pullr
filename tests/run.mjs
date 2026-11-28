@@ -200,14 +200,18 @@ const pi = parseFfmpegInfo(probe.stderr); assert.ok(pi.hasVideo && pi.hasAudio &
 // ---- chapters from comment + download fallback (first selector fails, generic one works) ----
 {
   const noCh = { ...FAKE_INFO, id: 'cm1', chapters: undefined, description: 'no timestamps here' };
-  const withComments = { ...noCh, comments: [{ text: '0:00 Intro\n0:04 Middle\n0:08 End', is_pinned: true }] };
+  const withComments = { ...noCh, comments: [{ id: 'c1', text: '0:00 Intro\n0:04 Middle\n0:08 End', is_pinned: true }, { id: 'c2', text: 'nice video' }] };
   const n2 = makeNative();
   n2.extract = async (url, flags) => JSON.stringify(flags.includes('--write-comments') ? withComments : noCh);
   const realDl = n2.download.bind(n2); const sels = [];
   n2.download = async (id, url, flags, opts) => { sels.push(opts['-f']); if (sels.length === 1) throw new Error('ERROR: unable to download video data: HTTP Error 403'); return realDl(id, url, flags, opts); };
   const { engine: e2 } = makeEngine(n2);
-  const r = await e2.extract('https://youtu.be/cm1');
-  assert.equal(r.chapters.count, 3); assert.equal(r.chapters.source, 'comment');
+  let r = await e2.extract('https://youtu.be/cm1');
+  assert.equal(r.chapters.count, 0); assert.equal(r.commentsAvailable, true); // never auto-grabbed
+  const cands = await e2.commentCandidates('https://youtu.be/cm1');
+  assert.equal(cands.length, 1); assert.equal(cands[0].chapters.length, 3);
+  r = await e2.useCommentChapters('https://youtu.be/cm1', cands[0].id);
+  assert.equal(r.chapters.count, 3); assert.equal(r.chapters.source, 'comment'); assert.equal(r.commentsAvailable, true);
   const v = r.options.video.find((x) => x.height === 1080);
   let jb = await e2.createDownload('https://youtu.be/cm1', v.id);
   jb = await waitFor(e2, jb.id, ['completed', 'failed']);

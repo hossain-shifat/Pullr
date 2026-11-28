@@ -1,5 +1,5 @@
 import { buildOptions } from './lib/formats';
-import { buildCanonical, toFfmetadata, chaptersFromComments } from './lib/chapters';
+import { buildCanonical, toFfmetadata, parseCommentChapters } from './lib/chapters';
 import { EngineError, classifyYtdlpError, errorDetail } from './lib/errors';
 import { parseUrlLite } from './lib/urlCheck';
 import { parseFfmpegInfo, compareChapters } from './lib/ffmpegParse';
@@ -13,6 +13,8 @@ const UNIT = { B: 1, KiB: 1024, MiB: 1024 ** 2, GiB: 1024 ** 3, TiB: 1024 ** 4 }
 const toPath = (u) => String(u).replace(/^file:\/\//, '');
 const YT_RE = /^https?:\/\/([^/]+\.)?(youtube\.com|youtu\.be|youtube-nocookie\.com)\//i;
 const YT_ANDROID = 'youtube:player_client=android_vr';
+const YT_MULTI = 'youtube:player_client=default,android_vr'; // union of clients: works even when one client is blocked
+const STALL_MS = 150000;
 // Errors where trying another client / generic format / newer yt-dlp can help. Everything else is final.
 const RETRYABLE = new Set(['EXTRACT_FAILED', 'NO_FORMATS', 'BOT_CHECK', 'DOWNLOAD_FAILED', 'NETWORK', 'FFMPEG_FAILED']);
 const asEngineError = (e, fallback) => (e instanceof EngineError ? e : new EngineError(classifyYtdlpError(e?.message) || fallback, e?.message));
@@ -47,6 +49,7 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
   let ffmpegOk = null;
   let lastKeepText = '';
   let autoUpdated = false;
+  const commentChoice = new Map(); // url -> chapters the user picked from a comment
 
   // ---------------- boot ----------------
   function ensure() {
@@ -111,10 +114,15 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     const j = jobs.get(ev.id); const rt = running.get(ev.id);
     if (!j || !rt) return;
     const line = String(ev.line || '');
+    rt.lastEvent = now();
+    if (line && !/^\[download\]\s+[\d.]+%/.test(line)) { rt.tail.push(line.slice(0, 200)); if (rt.tail.length > 14) rt.tail.shift(); }
     if (/\[download\]\s+Destination:/.test(line)) { if (rt.streamIndex > 0) rt.base += rt.lastTotal; rt.streamIndex++; rt.lastTotal = 0; return; }
     if (/\[(Merger|VideoRemuxer|ExtractAudio|EmbedChapters|Fixup\w*)\]/.test(line)) { if (j.status === 'downloading') setStatus(j, 'merging', { progress: 98, speed: null, eta: null }); return; }
     const m = line.match(/\[download\]\s+([\d.]+)%\s+of\s+~?\s*([\d.]+)\s*(B|KiB|MiB|GiB|TiB)/);
-    if (!m) return;
+    if (!m) {
+      if (ev.progress > 0 && j.status === 'downloading') { j.progress = Math.min(98, Math.floor(ev.progress)); persist(j); }
+      return;
+    }
     const curTotal = Number(m[2]) * UNIT[m[3]];
     const pct = Number(m[1]);
     rt.lastTotal = curTotal;
@@ -123,7 +131,14 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     j.total = Math.max(planned, rt.base + curTotal) || null;
     j.progress = j.total ? Math.min(98, Math.floor((j.downloaded / j.total) * 100)) : Math.min(98, Math.floor(pct));
     const sp = line.match(/at\s+([\d.]+)\s*(B|KiB|MiB|GiB)\/s/);
-    j.speed = sp ? Number(sp[1]) * UNIT[sp[2]] : null;
+    let speed = sp ? Number(sp[1]) * UNIT[sp[2]] : null;
+    const t = now();
+    if (speed == null && rt.lastBytes != null && t > rt.lastTime) { // yt-dlp printed "Unknown B/s": derive it ourselves
+      const inst = Math.max(0, (j.downloaded - rt.lastBytes) / ((t - rt.lastTime) / 1000));
+      speed = rt.speed != null ? rt.speed * 0.7 + inst * 0.3 : inst;
+    }
+    rt.lastBytes = j.downloaded; rt.lastTime = t; rt.speed = speed;
+    j.speed = speed;
     j.eta = ev.eta >= 0 ? Math.round(ev.eta) : null;
     persist(j);
   }
@@ -131,8 +146,8 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
   // ---------------- extraction ----------------
   async function runExtract(safe, extra, clientArgs, withComments = false) {
     const flags = [...extra.flags];
-    let opts = withExtractorArgs(extra.opts, clientArgs);
-    if (withComments) { flags.push('--write-comments'); opts = withExtractorArgs(opts, 'youtube:max_comments=60,60,0,0,1;comment_sort=top'); }
+    let opts = withExtractorArgs({ '--extractor-retries': '1', ...extra.opts }, clientArgs);
+    if (withComments) { flags.push('--write-comments'); opts = withExtractorArgs(opts, 'youtube:max_comments=100,100,0,0,1;comment_sort=top'); }
     const raw = await native.extract(safe, flags, opts);
     const info = JSON.parse(raw.slice(raw.indexOf('{')));
     return withComments ? info : checkInfo(info);
@@ -142,7 +157,7 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
   async function extractWithFallback(safe, extra) {
     const yt = YT_RE.test(safe);
     const plans = [null];
-    if (yt && !/player_client/.test(settings.extraArgs || '')) plans.push(YT_ANDROID);
+    if (yt && !/player_client/.test(settings.extraArgs || '')) { plans[0] = YT_MULTI; plans.push(YT_ANDROID); }
     let lastErr = new EngineError('EXTRACT_FAILED');
     for (let round = 0; round < 2; round++) {
       for (const plan of plans) {
@@ -161,17 +176,15 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     throw lastErr;
   }
 
-  /** Chapters sometimes live in a (pinned) comment instead of the description. Best effort, never fails extraction. */
-  async function attachCommentChapters(safe, info, extra) {
-    try {
-      if (!YT_RE.test(safe) || !info.duration || info.comment_count === 0) return;
-      if (buildCanonical(info)) return;
-      const run = runExtract(safe, extra, info._clientArgs, true);
-      const withTimeout = Promise.race([run, new Promise((_, rej) => setTimeout(() => rej(new Error('comments timeout')), 45000))]);
-      const full = await withTimeout;
-      const list = chaptersFromComments(full.comments, info.duration);
-      if (list.length) info._commentChapters = list;
-    } catch { /* comments disabled / blocked / slow: just no chapters */ }
+  /** Manual comment picker: fetch comments only when the user asks (slow call), cached on the info object. */
+  async function loadComments(safe, info) {
+    if (info._comments) return info._comments;
+    const extra = parseExtraArgs(settings.extraArgs);
+    const run = runExtract(safe, extra, info._clientArgs, true);
+    const full = await Promise.race([run, new Promise((_, rej) => setTimeout(() => rej(new Error('comments timeout')), 70000))]);
+    info._comments = (Array.isArray(full.comments) ? full.comments : []).filter((c) => c && typeof c.text === 'string')
+      .map((c) => ({ id: String(c.id || ''), author: c.author || 'Unknown', text: c.text, likes: Number(c.like_count) || 0, pinned: !!c.is_pinned, uploader: !!c.author_is_uploader }));
+    return info._comments;
   }
 
   async function extract(url, refresh = false) {
@@ -183,11 +196,15 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     else {
       const extra = parseExtraArgs(settings.extraArgs);
       info = await extractWithFallback(safe, extra);
-      await attachCommentChapters(safe, info, extra);
       infoCache.set(safe, { info, ts: now() });
       if (infoCache.size > 50) infoCache.delete(infoCache.keys().next().value);
     }
-    return { safe, info, response: buildExtractResponse(info, settings, safe) };
+    const chosen = commentChoice.get(safe);
+    if (chosen && !buildCanonical({ ...info, _commentChapters: null })) info._commentChapters = chosen;
+    const response = buildExtractResponse(info, settings, safe);
+    // comment picker is offered only when metadata/description carry no chapters (or to change an earlier pick)
+    response.commentsAvailable = YT_RE.test(safe) && info.comment_count !== 0 && (response.chapters.count === 0 || response.chapters.source === 'comment');
+    return { safe, info, response };
   }
 
   // ---------------- create ----------------
@@ -237,7 +254,7 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
   }
 
   async function start(job) {
-    const rt = { intent: null, base: 0, lastTotal: 0, streamIndex: 0 };
+    const rt = { intent: null, base: 0, lastTotal: 0, streamIndex: 0, tail: [], lastEvent: now(), lastBytes: null, lastTime: 0, speed: null, stalled: false };
     running.set(job.id, rt);
     setStatus(job, 'preparing', { error: null, speed: null, eta: null });
     try {
@@ -271,7 +288,7 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     } catch (e) {
       if (!rt.intent) {
         const err = e instanceof EngineError ? e : new EngineError('DOWNLOAD_FAILED', e?.message);
-        setStatus(job, 'failed', { speed: null, eta: null, error: { code: err.code, message: err.message, detail: errorDetail(err.detail) } });
+        setStatus(job, 'failed', { speed: null, eta: null, error: { code: err.code, message: err.message, detail: errorDetail(err.detail), log: (rt.tail || []).join('\n').slice(-1500) } });
       }
     } finally {
       if (running.get(job.id) === rt) running.delete(job.id);
@@ -303,14 +320,19 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     const extra = parseExtraArgs(s.extraArgs);
     flags.push(...extra.flags);
     opts = withExtractorArgs({ ...opts, ...extra.opts }, plan.client);
+    rt.stalled = false; rt.lastEvent = now();
+    const watch = setInterval(() => { // no output for a long time: kill so the next plan can try
+      if (!rt.intent && now() - rt.lastEvent > STALL_MS) { rt.stalled = true; try { native.cancel(job.id); } catch { /* ignore */ } }
+    }, 15000);
     try {
       const res = await native.download(job.id, job.url, flags, opts);
       if (rt.intent) return null;
       if (res.exitCode !== 0) throw new EngineError(classifyYtdlpError(`${res.err} ${res.out}`) || 'DOWNLOAD_FAILED', `${res.err} ${res.out}`);
     } catch (e) {
       if (rt.intent) return null;
+      if (rt.stalled) throw new EngineError('DOWNLOAD_FAILED', 'Stalled: no data received for 2.5 minutes');
       throw asEngineError(e, 'DOWNLOAD_FAILED');
-    }
+    } finally { clearInterval(watch); }
     return true;
   }
 
@@ -322,7 +344,7 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     for (let i = 0; i < plans.length && !ok; i++) {
       const plan = plans[i];
       if (i > 0) { // fresh progress state for the retry; partial files of the old plan are ignored
-        Object.assign(rt, { base: 0, lastTotal: 0, streamIndex: 0 });
+        Object.assign(rt, { base: 0, lastTotal: 0, streamIndex: 0, lastBytes: null, speed: null });
         Object.assign(job, { progress: 0, downloaded: 0, parts: null, ext: plan.ext, container: plan.ext.toUpperCase() });
         await fs.remove(job.tmpDir); await fs.mkdir(job.tmpDir);
       }
@@ -400,6 +422,28 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
       return { ok: true, version: 'on-device', storage: { free: st.free, total: st.total, used: st.total != null && st.free != null ? st.total - st.free : null } };
     },
     async extract(url, refresh) { return (await extract(url, refresh)).response; },
+    /** Comments that contain >= 2 timestamps, best first. The user picks one. */
+    async commentCandidates(url) {
+      const { safe, info } = await extract(url);
+      let comments;
+      try { comments = await loadComments(safe, info); } catch (e) { throw new EngineError('EXTRACT_FAILED', e?.message); }
+      return comments.map((c) => ({ ...c, chapters: parseCommentChapters(c.text, info.duration || 0) }))
+        .filter((c) => c.chapters.length >= 2)
+        .map((c) => ({ id: c.id, author: c.author, pinned: c.pinned, uploader: c.uploader, likes: c.likes, text: c.text.slice(0, 500), chapters: c.chapters }))
+        .sort((a, b) => (b.pinned - a.pinned) || (b.uploader - a.uploader) || (b.chapters.length - a.chapters.length) || (b.likes - a.likes));
+    },
+    /** Apply the chapters of the comment the user selected (or null to clear). Returns the refreshed extract response. */
+    async useCommentChapters(url, commentId) {
+      const { safe, info } = await extract(url);
+      if (commentId == null) { commentChoice.delete(safe); info._commentChapters = null; }
+      else {
+        const c = (info._comments || []).find((x) => x.id === commentId);
+        const list = c ? parseCommentChapters(c.text, info.duration || 0) : [];
+        if (!list.length) throw new EngineError('BAD_REQUEST');
+        commentChoice.set(safe, list); info._commentChapters = list;
+      }
+      return (await extract(url)).response;
+    },
     async createDownload(url, optionId) { await ensure(); return createDownload(url, optionId); },
     async listDownloads() {
       await ensure();

@@ -7,6 +7,7 @@ import { useTheme } from '../../src/theme/ThemeProvider';
 import { sizes, type } from '../../src/theme/tokens';
 import { engine } from '../../src/engine';
 import { useApp } from '../../src/state/AppContext';
+import * as Clipboard from 'expo-clipboard';
 import { T, Chip, Thumb, Card, Button, IconButton, ProgressBar, Divider } from '../../src/components/Ui';
 import { fmtBytes, fmtDuration, fmtTimestamp, STAGE_LABEL } from '../../src/lib/format';
 import { PlayerModal } from '../../src/components/PlayerModal';
@@ -71,6 +72,13 @@ export default function Details() {
               <Button label="Open" icon="external-link" variant="secondary" height={48} flex={1} onPress={() => act(openJobFile)} />
               <Button label="Share" icon="share-2" variant="secondary" height={48} flex={1} onPress={() => act(shareJobFile)} />
             </View>
+          ) : null}
+          {job.error?.log || job.error?.detail ? (
+            <Card padded style={{ gap: 10, borderColor: colors.error }}>
+              <T size={type.option} weight="semibold">Diagnostics</T>
+              <T size={type.meta} color={colors.muted} selectable style={{ lineHeight: 18 }}>{[job.error.detail, job.error.log].filter(Boolean).join('\n\n')}</T>
+              <Button label="Copy log" icon="copy" variant="secondary" onPress={async () => { await Clipboard.setStringAsync([job.error.detail, job.error.log].filter(Boolean).join('\n\n')); showToast('Log copied', 'success'); }} />
+            </Card>
           ) : null}
           {job.fileMissing ? <Card padded style={{ borderColor: colors.warning }}><T color={colors.warning} weight="semibold">The file is missing from your device storage.</T></Card> : null}
           <Card padded>

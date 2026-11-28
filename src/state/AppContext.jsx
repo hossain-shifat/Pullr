@@ -134,7 +134,17 @@ export function AppProvider({ children }) {
     const seq = ++analyzeSeq.current;
     setLinkQueue(queue);
     setSelectedId(null);
-    setMedia({ status: 'analyzing', url: c.url, data: null, error: null, source });
+    setMedia({ status: 'analyzing', url: c.url, data: null, error: null, source, preview: null });
+    if (/^https?:\/\/([^/]+\.)?(youtube\.com|youtu\.be)\//i.test(c.url)) { // instant title + thumbnail while yt-dlp works
+      (async () => {
+        try {
+          const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 4000);
+          const r = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(c.url)}`, { signal: ctl.signal }); clearTimeout(t);
+          const j = await r.json();
+          if (seq === analyzeSeq.current) setMedia((m) => (m.status === 'analyzing' ? { ...m, preview: { title: j.title, thumbnail: j.thumbnail_url, author: j.author_name } } : m));
+        } catch { /* optional */ }
+      })();
+    }
     try {
       const data = await engine.extract(c.url);
       if (seq !== analyzeSeq.current) return;
@@ -146,6 +156,13 @@ export function AppProvider({ children }) {
       setMedia({ status: 'error', url: c.url, data: null, error: { code: e.code, message: e.message }, source });
     }
   }, [showToast]);
+
+  const loadCommentCandidates = useCallback(() => engine.commentCandidates(media.url), [media.url]);
+  const applyCommentChapters = useCallback(async (commentId) => {
+    const data = await engine.useCommentChapters(media.url, commentId);
+    setMedia((m) => ({ ...m, data }));
+    return data;
+  }, [media.url]);
 
   const clearMedia = useCallback(() => {
     analyzeSeq.current++;
@@ -237,7 +254,7 @@ export function AppProvider({ children }) {
     ready, prefs, setPrefs, health, engineError, refreshHealth, engineSettings, updateEngineSettings,
     downloads, downloadsLoaded, refreshDownloads, jobAction,
     media, analyze, clearMedia, analyzeLinks, linkQueue, selectedId, setSelectedId, selectedOption, allOptions,
-    startDownload, creating,
+    startDownload, creating, loadCommentCandidates, applyCommentChapters,
     toast, showToast, clipboardUrl, acceptClipboard, dismissClipboard,
     query, setQuery,
     activeCount: downloads.active.filter((j) => j.status !== 'cancelled').length,
