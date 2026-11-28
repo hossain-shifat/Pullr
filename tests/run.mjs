@@ -225,5 +225,23 @@ const pi = parseFfmpegInfo(probe.stderr); assert.ok(pi.hasVideo && pi.hasAudio &
   console.log('comment chapters + fallback OK');
 }
 
+// ---- merge failure at ~98%: streams are kept, Pullr merges them itself, no re-download ----
+{
+  const n5 = makeNative(); let dl = 0;
+  n5.download = async (id, url, flags, opts) => {
+    dl++;
+    const dir = opts['-o'].replace('media.%(ext)s', '');
+    await exec('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=15:duration=12', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', `${dir}media.f137.mp4`]);
+    await exec('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=12', '-c:a', 'aac', `${dir}media.f140.m4a`]);
+    throw new Error('ERROR: Postprocessing: ffmpeg exited with code 1');
+  };
+  const { engine: e5 } = makeEngine(n5);
+  const r5 = await e5.extract('https://youtu.be/merge1');
+  let j5 = await e5.createDownload('https://youtu.be/merge1', r5.options.video.find((x) => x.height === 1080).id);
+  j5 = await waitFor(e5, j5.id, ['completed', 'failed']);
+  assert.equal(j5.status, 'completed', JSON.stringify(j5.error)); assert.equal(dl, 1, 'must not re-download');
+  console.log('merge salvage OK');
+}
+
 await fsp.rm(root, { recursive: true, force: true });
 console.log('ENGINE E2E OK (real ffmpeg + SQLite)');

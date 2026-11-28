@@ -87,6 +87,13 @@ Internet is used only to talk to the media platforms themselves (yt-dlp) and to 
 - Download fallback plans: original selector -> generic height-based selector (MKV) -> generic + android_vr -> auto-update + retry. Final error keeps technical `error.detail` (shown on Details page + toast).
 - Tests added (`npm test`): comment parsing, comment-chapter e2e, fallback e2e, detail kept. NOT verified on a device.
 
+### v2.4.2 — regression fix
+- android_vr-ONLY first plan (v2.4.0) = 1 resolution + downloads not starting. Plans are `default,android_vr` then `android_vr`; thin (<2 video) result retries next client. Do NOT put android_vr alone first again.
+- Bottom sheets: backdrop Pressable is a SIBLING (absoluteFill), sheet is a plain View, so ScrollView scrolls.
+
+### v2.4.1 — merge-failure fix
+- 98% failure = yt-dlp merge/remux step. `salvage()` reuses finished `media.<ext>` or merges finished `media.f*.ext` streams with own ffmpeg (`-c copy`, mp4 then mkv). Plan switches no longer wipe tmpDir. Retry keeps progress if partial files exist. Verify step non-fatal for files >1 MB. Merge jobs need 2.2x est free space.
+
 ### v2.4.0 — notifications, card/details redesign, chapters sheet
 - Native: `PullrKeepAliveService` now shows title + progress bar + "42% · speed · size · ETA" (`startKeepAlive(title,text,progress)`); tap opens app. UNCOMPILED Kotlin: if EAS fails at gradle, check this file first.
 - JS: `engine.onJobEvent` -> completed/failed notifications on channel `pullr_events`; POST_NOTIFICATIONS requested at start; tap opens `/details/<id>`.

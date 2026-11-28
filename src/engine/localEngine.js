@@ -176,8 +176,9 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
   async function extractWithFallback(safe, extra) {
     const yt = YT_RE.test(safe);
     const plans = [null];
-    if (yt && !/player_client/.test(settings.extraArgs || '')) { plans[0] = YT_ANDROID; plans.push(YT_MULTI); } // android_vr first: no JS player / n-sig work = much faster
+    if (yt && !/player_client/.test(settings.extraArgs || '')) { plans[0] = YT_MULTI; plans.push(YT_ANDROID); } // default+android_vr: full format list. (android_vr alone = 1 resolution, downloads fail)
     let lastErr = new EngineError('EXTRACT_FAILED');
+    let thin = null;
     for (let round = 0; round < 2; round++) {
       for (const plan of plans) {
         try {
@@ -185,6 +186,9 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
           const bo = buildOptions(info, { defaultFormat: settings.defaultFormat });
           if (!bo.video.length && !bo.audio.length) throw new EngineError('NO_FORMATS');
           info._clientArgs = plan;
+          // YouTube returned a single resolution only: try the next client once and keep whichever list is richer
+          if (yt && bo.video.length < 2 && plan !== plans[plans.length - 1] && !thin) { thin = { info, n: bo.video.length }; continue; }
+          if (thin && thin.n >= bo.video.length) return thin.info;
           return info;
         } catch (e) {
           lastErr = e instanceof SyntaxError ? new EngineError('EXTRACT_FAILED', e.message) : asEngineError(e, 'EXTRACT_FAILED');
@@ -193,6 +197,7 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
       }
       if (round === 0 && !autoUpdated) { autoUpdated = true; try { await native.update('stable'); } catch { break; } } else break;
     }
+    if (thin) return thin.info;
     throw lastErr;
   }
 
@@ -235,7 +240,7 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     if (!opt) throw new EngineError('BAD_REQUEST');
     const canon = opt.kind === 'video' ? buildCanonical(info) : null;
     const st = await native.storage();
-    if (st.free != null && st.free < Math.max((opt.size || 0) * 1.5, 100 * 1024 * 1024)) throw new EngineError('INSUFFICIENT_STORAGE');
+    if (st.free != null && st.free < Math.max((opt.size || 0) * 1.5, 100 * 10 * 1024)) throw new EngineError('INSUFFICIENT_STORAGE');
     const id = uuid();
     const job = {
       id, url: safe, title: info.title || 'Untitled', thumbnail: info.thumbnail || null, platform: platformFromInfo(info),
@@ -280,7 +285,7 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     try {
       await fs.mkdir(job.tmpDir);
       const st = await native.storage();
-      if (st.free != null && job.estSize && st.free < job.estSize * 1.2) throw new EngineError('INSUFFICIENT_STORAGE');
+      if (st.free != null && job.estSize && st.free < job.estSize * (job.needsMerge ? 2.2 : 1.2)) throw new EngineError('INSUFFICIENT_STORAGE', `Needs about ${fmtBytes(Math.round(job.estSize * (job.needsMerge ? 2.2 : 1.2)))} free (merging keeps two copies for a moment)`);
       const media = await runDownload(job, rt);
       if (!media || rt.intent) return;
       let working = media;
@@ -290,7 +295,7 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
 
       setStatus(job, 'verifying');
       const probe = await probeFile(working);
-      if (probe && (job.kind === 'video' ? !probe.hasVideo : !probe.hasAudio)) throw new EngineError('FFMPEG_FAILED', 'output missing stream');
+      if (probe && (job.kind === 'video' ? !probe.hasVideo : !probe.hasAudio) && (await fs.size(working)) < 10 * 1024) throw new EngineError('FFMPEG_FAILED', 'output missing stream'); // a big file that ffprobe cannot read is still kept
 
       const base = settings.filenameTemplate === 'title-quality' ? safeName(`${job.title} [${job.label}]`)
         : settings.filenameTemplate === 'title-id' && job.sourceId ? safeName(`${job.title} [${job.sourceId}]`) : safeName(job.title);
@@ -347,7 +352,7 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     try {
       const res = await native.download(job.id, job.url, flags, opts);
       if (rt.intent) return null;
-      if (res.exitCode !== 0) throw new EngineError(classifyYtdlpError(`${res.err} ${res.out}`) || 'DOWNLOAD_FAILED', `${res.err} ${res.out}`);
+      if (res.exitCode !== 0) { const t = `${res.err} ${res.out}`; throw new EngineError(classifyYtdlpError(t) || (/ffmpeg|postprocess|merger|conversion failed|remux/i.test(t) ? 'FFMPEG_FAILED' : 'DOWNLOAD_FAILED'), t); }
     } catch (e) {
       if (rt.intent) return null;
       if (rt.stalled) throw new EngineError('DOWNLOAD_FAILED', 'Stalled: no data received for 2.5 minutes');
@@ -356,17 +361,61 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     return true;
   }
 
+  const FINAL_RE = /^media\.[A-Za-z0-9]{2,5}$/;            // merged output: media.mkv
+  const STREAM_RE = /^media\.f[\w-]+\.[A-Za-z0-9]{2,5}$/;  // finished single stream kept by yt-dlp: media.f137.mp4
+
+  /**
+   * Called when yt-dlp failed AFTER downloading (usually in the merge/remux step at ~98%).
+   * Never re-downloads: reuses a finished output, or merges the finished streams with our own ffmpeg call (MP4, then MKV).
+   */
+  async function salvage(job) {
+    let names;
+    try { names = await fs.readDir(job.tmpDir); } catch { return null; }
+    for (const n of names.filter((x) => FINAL_RE.test(x))) {
+      const p = `${job.tmpDir}${n}`;
+      if ((await fs.size(p)) > 10 * 1024) { const pr = await probeFile(p); if (!pr || pr.hasVideo || (job.kind === 'audio' && pr.hasAudio)) return p; }
+    }
+    if (job.kind !== 'video' || !(await hasFfmpeg())) return null;
+    const streams = [];
+    for (const n of names.filter((x) => STREAM_RE.test(x))) {
+      const p = `${job.tmpDir}${n}`; const size = await fs.size(p);
+      const pr = size > 0 ? await probeFile(p) : null;
+      if (pr) streams.push({ p, pr, size });
+    }
+    const biggest = (l) => l.sort((x, y) => y.size - x.size)[0];
+    const v = biggest(streams.filter((x) => x.pr.hasVideo));
+    const au = biggest(streams.filter((x) => x.pr.hasAudio && !x.pr.hasVideo));
+    if (!v) return null;
+    setStatus(job, 'merging', { progress: 98, speed: null, eta: null });
+    for (const ext of [...new Set([job.ext, 'mkv'])]) {
+      const out = `${job.tmpDir}media.${ext}`;
+      await fs.remove(out);
+      const args = ['-y', '-hide_banner', '-loglevel', 'error', '-i', toPath(v.p)];
+      if (au) args.push('-i', toPath(au.p));
+      args.push('-map', '0:v:0', ...(au ? ['-map', '1:a:0'] : ['-map', '0:a?']), '-c', 'copy');
+      args.push(...(ext === 'mp4' ? ['-movflags', '+faststart', '-f', 'mp4'] : ['-f', 'matroska']), toPath(out));
+      let r = null;
+      try { r = await native.runFfmpeg(args); } catch { r = null; }
+      if (r && r.exitCode === 0 && (await fs.size(out)) > 10 * 1024) {
+        if (ext !== job.ext) Object.assign(job, { ext, container: ext.toUpperCase() });
+        return out;
+      }
+      await fs.remove(out);
+    }
+    return null;
+  }
+
   async function runDownload(job, rt) {
     setStatus(job, 'downloading');
     const plans = downloadPlans(job);
     let lastErr = new EngineError('DOWNLOAD_FAILED');
-    let ok = false;
+    let ok = false; let salvaged = null;
     for (let i = 0; i < plans.length && !ok; i++) {
       const plan = plans[i];
-      if (i > 0) { // fresh progress state for the retry; partial files of the old plan are ignored
+      if (i > 0) { // new plan = new formats: fresh counters. Finished streams / outputs on disk are KEPT (never wipe progress).
         Object.assign(rt, { base: 0, lastTotal: 0, streamIndex: 0, lastBytes: null, speed: null });
         Object.assign(job, { progress: 0, downloaded: 0, parts: null, ext: plan.ext, container: plan.ext.toUpperCase() });
-        await fs.remove(job.tmpDir); await fs.mkdir(job.tmpDir);
+        try { for (const n of (await fs.readDir(job.tmpDir)).filter((x) => FINAL_RE.test(x))) await fs.remove(`${job.tmpDir}${n}`); } catch { /* ignore */ }
       }
       try {
         const r = await attemptDownload(job, rt, plan);
@@ -374,6 +423,14 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
         ok = !!r;
       } catch (e) {
         lastErr = e;
+        if (rt.intent) return null;
+        if (e.code === 'INSUFFICIENT_STORAGE') { // free space first (partials of other plans), then try to finish the merge ourselves
+          salvaged = await salvage(job).catch(() => null);
+          if (salvaged) { ok = true; break; }
+          throw e;
+        }
+        salvaged = await salvage(job).catch(() => null); // finished download but yt-dlp's merge/remux failed
+        if (salvaged) { ok = true; break; }
         if (!RETRYABLE.has(e.code)) throw e;
         if (i === plans.length - 1 && !autoUpdated) { // last resort: newer yt-dlp, then one more go with the safest plan
           autoUpdated = true;
@@ -382,8 +439,9 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
       }
     }
     if (!ok) throw lastErr;
-    const names = (await fs.readDir(job.tmpDir)).filter((n) => n.startsWith('media.') && !/\.(part|ytdl|temp)$/.test(n) && !/\.f\d+\./.test(n));
-    if (!names.length) throw new EngineError('DOWNLOAD_FAILED', 'no output file');
+    if (salvaged) return salvaged;
+    const names = (await fs.readDir(job.tmpDir)).filter((n) => FINAL_RE.test(n));
+    if (!names.length) { const s2 = await salvage(job).catch(() => null); if (s2) return s2; throw new EngineError('DOWNLOAD_FAILED', 'no output file'); }
     let best = names[0]; let bestSize = -1;
     for (const n of names) { const sz = await fs.size(`${job.tmpDir}${n}`); if (sz > bestSize) { best = n; bestSize = sz; } }
     return `${job.tmpDir}${best}`;
@@ -489,7 +547,9 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
       if (!['failed', 'cancelled'].includes(j.status)) throw new EngineError('BAD_STATE');
       running.delete(j.id);
       j.chapters = { ...j.chapters, status: j.chapters.canonical ? 'pending' : 'none', message: null };
-      setStatus(j, 'queued', { error: null, progress: 0, downloaded: 0 }); schedule(); return view(j);
+      let keep = false;
+      try { keep = j.progress > 0 && (await fs.readDir(j.tmpDir)).some((n) => /^media\./.test(n)); } catch { keep = false; }
+      setStatus(j, 'queued', keep ? { error: null } : { error: null, progress: 0, downloaded: 0 }); schedule(); return view(j);
     },
     async cancel(id) {
       await ensure(); const j = must(id);

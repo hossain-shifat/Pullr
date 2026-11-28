@@ -1,5 +1,5 @@
 import React from 'react';
-import { Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { useTheme } from '../theme/ThemeProvider';
@@ -188,8 +188,9 @@ export function ChaptersSheet({ visible, onClose, chapters }) {
   const list = chapters?.list || [];
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <Pressable style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end', alignItems: 'center' }} onPress={onClose}>
-        <Pressable style={{ width: '100%', maxWidth: 560, height: Math.min(height * 0.82, 40 + 56 + list.length * 44 + insets.bottom + 24), minHeight: Math.min(height * 0.5, 320), backgroundColor: colors.base100, borderTopLeftRadius: sizes.radiusSheet, borderTopRightRadius: sizes.radiusSheet, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' }}>
+      <View style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end', alignItems: 'center' }}>
+        <Pressable accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={onClose} />
+        <View style={{ width: '100%', maxWidth: 560, height: Math.min(height * 0.82, 40 + 56 + list.length * 44 + insets.bottom + 24), minHeight: Math.min(height * 0.5, 320), backgroundColor: colors.base100, borderTopLeftRadius: sizes.radiusSheet, borderTopRightRadius: sizes.radiusSheet, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' }}>
           <View style={{ height: 56, flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 16, paddingRight: 8, borderBottomWidth: 1, borderBottomColor: colors.line }}>
             <View style={{ flex: 1 }}>
               <T size={type.sheet} weight="semibold">Chapters</T>
@@ -198,11 +199,11 @@ export function ChaptersSheet({ visible, onClose, chapters }) {
             <ChaptersBadge count={chapters?.count ?? list.length} />
             <IconButton name="x" label="Close" onPress={onClose} />
           </View>
-          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 16 + insets.bottom }} showsVerticalScrollIndicator>
+          <ScrollView style={{ flex: 1 }} nestedScrollEnabled keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 16 + insets.bottom }} showsVerticalScrollIndicator>
             <ChapterTimeline list={list} />
           </ScrollView>
-        </Pressable>
-      </Pressable>
+        </View>
+      </View>
     </Modal>
   );
 }

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeProvider';
@@ -85,8 +85,9 @@ export function CommentPicker({ visible, onClose, hasPick }) {
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <Pressable style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end', alignItems: 'center' }} onPress={onClose}>
-        <Pressable style={{ width: '100%', maxWidth: 560, maxHeight: '88%', minHeight: 320, backgroundColor: colors.base100, borderTopLeftRadius: sizes.radiusSheet, borderTopRightRadius: sizes.radiusSheet, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' }}>
+      <View style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end', alignItems: 'center' }}>
+        <Pressable accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={onClose} />
+        <View style={{ width: '100%', maxWidth: 560, maxHeight: '88%', minHeight: 320, backgroundColor: colors.base100, borderTopLeftRadius: sizes.radiusSheet, borderTopRightRadius: sizes.radiusSheet, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' }}>
           <View style={{ height: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 16, paddingRight: 8, borderBottomWidth: 1, borderBottomColor: colors.line }}>
             <View style={{ flex: 1 }}>
               <T size={type.sheet} weight="semibold">Choose chapters comment</T>
@@ -114,7 +115,7 @@ export function CommentPicker({ visible, onClose, hasPick }) {
           ) : (
             <>
               <T size={type.meta} color={colors.muted} style={{ paddingHorizontal: 16, paddingTop: 12 }}>Select the comment that holds the correct chapter list.</T>
-              <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 8 }}>
+              <ScrollView style={{ flexShrink: 1 }} nestedScrollEnabled contentContainerStyle={{ padding: 16, paddingBottom: 8 }}>
                 {state.list.map((c) => <CandidateCard key={c.id} c={c} selected={sel === c.id} onPress={() => setSel(c.id)} />)}
               </ScrollView>
             </>
@@ -123,8 +124,8 @@ export function CommentPicker({ visible, onClose, hasPick }) {
             {hasPick ? <Button label="Remove" variant="secondary" flex={1} loading={busy} onPress={() => apply(null)} /> : null}
             <Button label="Use these chapters" flex={hasPick ? 1.6 : 1} disabled={sel == null} loading={busy} onPress={() => apply(sel)} />
           </View>
-        </Pressable>
-      </Pressable>
+        </View>
+      </View>
     </Modal>
   );
 }

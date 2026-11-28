@@ -1,7 +1,17 @@
 // Single source of truth for the in-app version. Bump on EVERY code change (also app.json + package.json).
-export const APP_VERSION = '2.4.0';
-export const BUILD = 11;
+export const APP_VERSION = '2.4.2';
+export const BUILD = 13;
 export const RELEASE_NOTES = [
+  { version: '2.4.2', notes: [
+    'Fix: v2.4.0/2.4.1 regression - only one resolution and downloads not starting (android_vr-only client). Back to the full multi-client extraction.',
+    'Fix: chapter / quality / comment sheets now scroll (sheet no longer wrapped in a touchable).',
+    'Single-resolution results trigger one automatic retry with another client.',
+  ] },
+  { version: '2.4.1', notes: [
+    'Fix: download failing at ~98% (merge step). Finished streams are now kept and merged by Pullr itself (MP4, then MKV) instead of re-downloading.',
+    'Retry / resume continues from the finished files, not from 0%.',
+    'Output check no longer fails a good file; early free-space check for merged videos.',
+  ] },
   { version: '2.4.0', notes: [
     'Chapters: "Show all N chapters" button; chapter sheet now scrolls.',
     'Downloads: pause / resume / retry button on active cards, long-press for the menu, tidy percent / speed / size / ETA layout.',
