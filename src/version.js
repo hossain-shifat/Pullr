@@ -1,7 +1,13 @@
 // Single source of truth for the in-app version. Bump on EVERY code change (also app.json + package.json).
-export const APP_VERSION = '2.5.0';
-export const BUILD = 14;
+export const APP_VERSION = '2.5.1';
+export const BUILD = 15;
 export const RELEASE_NOTES = [
+  { version: '2.5.1', notes: [
+    'Notifications: video thumbnail on the left (no logo); status-bar icon is now the app mark in a rounded square.',
+    'Download size and time left are computed from real stream sizes and a smoothed speed.',
+    'Chapters: free-space check before embedding, tolerant verification, clear failure reason.',
+    'Settings buttons redesigned: consistent size and alignment.',
+  ] },
   { version: '2.5.0', notes: [
     'Chapters: stronger MP4 QuickTime chapter-track check; readable chapters are kept even if the QuickTime check fails.',
     'Quality list: size is estimated from bitrate x duration when the site gives none (no more "Size n/a").',

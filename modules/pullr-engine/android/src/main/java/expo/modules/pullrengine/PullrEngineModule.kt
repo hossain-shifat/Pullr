@@ -293,14 +293,11 @@ class PullrEngineModule : Module() {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
           val pi = android.app.PendingIntent.getActivity(ctx, id.hashCode(), open, android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
           val b = android.app.Notification.Builder(ctx, channelId)
-            .setContentTitle(title).setContentText(body)
-            .setSmallIcon(icon).setColor(if (ok) 0xFF00C37A.toInt() else 0xFFE5484D.toInt())
+                  .setSmallIcon(icon).setColor(if (ok) 0xFF00C37A.toInt() else 0xFFE5484D.toInt())
             .setAutoCancel(true).setContentIntent(pi)
             .setCategory(if (ok) android.app.Notification.CATEGORY_STATUS else android.app.Notification.CATEGORY_ERROR)
-          if (bmp != null) {
-            b.setLargeIcon(bmp)
-            b.setStyle(android.app.Notification.BigPictureStyle().bigPicture(bmp).bigLargeIcon(null as Bitmap?).setSummaryText(body))
-          } else b.setStyle(android.app.Notification.BigTextStyle().bigText(body))
+          val rv = NotifViews.build(ctx, title, body, bmp, null)
+          b.setStyle(android.app.Notification.DecoratedCustomViewStyle()).setCustomContentView(rv).setCustomBigContentView(rv)
           nm.notify(Math.abs(id.hashCode()) % 100000 + 10, b.build())
         } catch (_: Exception) { }
       }

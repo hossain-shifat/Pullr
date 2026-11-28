@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ScrollView, Switch, TextInput, View, Pressable } from 'react-native';
+import { ActivityIndicator, ScrollView, Switch, TextInput, View, Pressable } from 'react-native';
 import Constants from 'expo-constants';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../src/theme/ThemeProvider';
@@ -52,7 +52,20 @@ function StackRow({ label, hint, children }) {
   );
 }
 
-const Small = (props) => <Button height={36} {...props} />;
+/** Compact action button used across Settings: fixed 36px height, consistent width and typography. */
+function Small({ label, icon, onPress, variant = 'secondary', loading, flex, disabled }) {
+  const { colors } = useTheme();
+  const primary = variant === 'primary';
+  const fg = primary ? colors.primaryContent : colors.text;
+  return (
+    <Pressable accessibilityRole="button" disabled={disabled || loading} onPress={onPress}
+      style={({ pressed }) => ({ height: 36, minWidth: 76, flex, paddingHorizontal: 14, borderRadius: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+        backgroundColor: primary ? colors.primary : colors.base300, borderWidth: primary ? 0 : 1, borderColor: colors.line, opacity: pressed || disabled ? 0.75 : 1 })}>
+      {loading ? <ActivityIndicator size="small" color={fg} /> : icon ? <Feather name={icon} size={15} color={fg} /> : null}
+      <T size={13} weight="semibold" color={fg} numberOfLines={1}>{label}</T>
+    </Pressable>
+  );
+}
 
 function Segmented({ options, value, onChange }) {
   const { colors } = useTheme();
@@ -126,7 +139,7 @@ export default function Settings() {
                 </View>
               </View>
               <View style={{ flexDirection: 'row', gap: 8 }}>
-                <Small label="Change folder" icon="folder" flex={1} onPress={changeFolder} />
+                <Small label="Change folder" icon="folder" variant="primary" flex={1} onPress={changeFolder} />
                 {customFolder ? <Small label="Use default" variant="secondary" flex={1} onPress={() => set({ saveTreeUri: '', saveLabel: '' })} /> : null}
               </View>
             </View>
@@ -158,7 +171,7 @@ export default function Settings() {
             <Small label="Retry" variant="secondary" onPress={refreshHealth} />
           </Row>
           <Row label="Update yt-dlp" hint="Update if a link stops working">
-            <View style={{ flexDirection: 'row', gap: 8 }}>
+            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
               <Small label="Stable" variant="secondary" loading={busy === 'stable'} onPress={() => update('stable')} />
               <Small label="Nightly" variant="secondary" loading={busy === 'nightly'} onPress={() => update('nightly')} />
             </View>

@@ -5,7 +5,7 @@
 ## Current state
 - **Standalone Android app** (React Native + Expo **SDK 58** (RN 0.88), expo-router). **No server, no Express, no remote DB.** The previous server-based design was removed completely in v2.0.0.
 - Design source of truth: `Pullr___Video___Audio_Downloader_UI-png.zip` (11 PNG screens). Tokens: `src/theme/tokens.js`.
-- **Latest build:** v2.5.0 (build 14).
+- **Latest build:** v2.5.1 (build 15).
 - **Verification status:** engine logic tested in Node with real FFmpeg + real SQLite (fake yt-dlp/MediaStore). **The Kotlin native module and the APK have NOT been compiled or run** (no Android SDK/network in the build sandbox). Expect first-build fixes. Not yet compared pixel-by-pixel with the designs.
 
 ## Architecture
@@ -86,6 +86,12 @@ Internet is used only to talk to the media platforms themselves (yt-dlp) and to 
 - Extract fallback: default client -> `youtube:player_client=android_vr` -> auto `update('stable')` once -> retry. Chosen client stored on job (`clientArgs`) so format ids match at download.
 - Download fallback plans: original selector -> generic height-based selector (MKV) -> generic + android_vr -> auto-update + retry. Final error keeps technical `error.detail` (shown on Details page + toast).
 - Tests added (`npm test`): comment parsing, comment-chapter e2e, fallback e2e, detail kept. NOT verified on a device.
+
+### v2.5.1 (build 15)
+- Notification: custom RemoteViews layout `res/layout/pullr_notif.xml` (thumb left) via `NotifViews`, DecoratedCustomViewStyle; status icon PNGs `drawable-*/ic_stat_pullr.png` (rounded square, arrow cut out).
+- onProgress: total = finished + current stream + planned later streams; ETA = remaining / smoothed speed.
+- embedChapters: free-space check (needs ~size+5%), same-count verify tolerated. User's ffprobe showed NO chapter track at all (encoder Lavf61.7.100 = merge output) -> embed step was skipped/failed (likely no canonical, or space). Ask for Details > chapters status.
+- Settings: `Small` pill button (36px).
 
 ### v2.5.0 (build 14)
 - Chapters: Kotlin `hasQuickTimeChapterTrack` now walks MP4 boxes (moov: tref/chap + gmhd). ffmpeg `-f mp4` writes both chpl + QuickTime text track (verified with real ffmpeg 6.1). If chapters readable but QT track unconfirmed -> keep file, status `partial` (no longer discards chapters).

@@ -29,3 +29,20 @@ object ThumbLoader {
     } catch (e: Exception) { null }
   }
 }
+
+/** Custom notification body: thumbnail on the LEFT, title, text and optional progress bar (progress: null = hidden, <0 = indeterminate). */
+object NotifViews {
+  fun build(ctx: android.content.Context, title: String, text: String, bmp: Bitmap?, progress: Int?): android.widget.RemoteViews {
+    val pkg = ctx.packageName
+    fun id(n: String) = ctx.resources.getIdentifier(n, "id", pkg)
+    val layout = ctx.resources.getIdentifier("pullr_notif", "layout", pkg)
+    val rv = android.widget.RemoteViews(pkg, layout)
+    rv.setTextViewText(id("notif_title"), title)
+    rv.setTextViewText(id("notif_text"), text)
+    if (bmp != null) { rv.setImageViewBitmap(id("notif_thumb"), bmp); rv.setViewVisibility(id("notif_thumb"), android.view.View.VISIBLE) }
+    else rv.setViewVisibility(id("notif_thumb"), android.view.View.GONE)
+    if (progress == null) rv.setViewVisibility(id("notif_bar"), android.view.View.GONE)
+    else { rv.setViewVisibility(id("notif_bar"), android.view.View.VISIBLE); rv.setProgressBar(id("notif_bar"), 100, maxOf(progress, 0), progress < 0) }
+    return rv
+  }
+}

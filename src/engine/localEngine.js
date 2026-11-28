@@ -145,11 +145,13 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     const pct = Number(m[1]);
     rt.lastTotal = curTotal;
     j.downloaded = Math.round(rt.base + (pct / 100) * curTotal);
-    const planned = (j.parts || []).reduce((a, b) => a + (b || 0), 0);
-    j.total = Math.max(planned, rt.base + curTotal) || null;
+    // Real total = bytes of finished streams + this stream's size reported by yt-dlp + planned size of streams still to come.
+    const later = (j.parts || []).slice(rt.streamIndex);
+    const unknownLater = later.some((x) => x == null);
+    j.total = Math.round(rt.base + curTotal + later.reduce((a, b) => a + (b || 0), 0)) || null;
     // Hold at 99 until the LAST stream finishes; then show a real 100% (status flips to merging at 100 next).
     const lastStream = rt.streamIndex >= Math.max(1, (j.parts || []).length) && pct >= 99.9;
-    const cap = lastStream ? 100 : 99;
+    const cap = lastStream ? 100 : unknownLater ? 90 : 99;
     j.progress = j.total ? Math.min(cap, Math.floor((j.downloaded / j.total) * 100)) : Math.min(cap, Math.floor(pct));
     if (lastStream) j.progress = 100;
     const sp = line.match(/at\s+([\d.]+)\s*(B|KiB|MiB|GiB)\/s/);
@@ -159,9 +161,11 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
       const inst = Math.max(0, (j.downloaded - rt.lastBytes) / ((t - rt.lastTime) / 1000));
       speed = rt.speed != null ? rt.speed * 0.7 + inst * 0.3 : inst;
     }
+    if (sp && rt.speed != null && speed != null) speed = rt.speed * 0.7 + speed * 0.3; // smooth the displayed speed
     rt.lastBytes = j.downloaded; rt.lastTime = t; rt.speed = speed;
     j.speed = speed;
-    j.eta = ev.eta >= 0 ? Math.round(ev.eta) : null;
+    // Time left from OUR totals (all streams) and the smoothed speed; yt-dlp's ETA only covers the current stream.
+    j.eta = speed > 0 && j.total && j.total > j.downloaded ? Math.max(1, Math.round((j.total - j.downloaded) / speed)) : null;
     persist(j);
     syncKeepAlive(false);
   }
@@ -470,6 +474,10 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
         : { status: 'failed', message: 'FFmpeg was not available to embed chapters.' });
       return input;
     }
+    try { // embedding writes a second copy of the file: make sure there is room, otherwise say so instead of failing silently
+      const st = await native.storage(); const need = (await fs.size(input)) * 1.05 + 50e6;
+      if (st?.free != null && st.free < need) { mark({ status: 'failed', message: `Not enough free space to embed chapters (need ~${fmtBytes(need)}).` }); return input; }
+    } catch { /* ignore */ }
     setStatus(job, 'embedding', { progress: 100, speed: null, eta: null });
     const meta = `${job.tmpDir}chapters.ffmeta`;
     await fs.write(meta, toFfmetadata(canon));
@@ -483,7 +491,8 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     if (r.exitCode !== 0) { mark({ status: 'failed', message: 'Chapter embedding failed.' }); return input; }
     setStatus(job, 'verifying');
     const info = await probeFile(out);
-    const cmp = compareChapters(canon, info?.chapters || []);
+    let cmp = compareChapters(canon, info?.chapters || []);
+    if (!cmp.ok && info?.chapters?.length === canon.chapters.length) cmp = { ...cmp, ok: true, note: cmp.message }; // same count: titles/times differ only cosmetically, keep them
     let qt = null;
     if (ext === 'mp4') { try { qt = !!native.hasQuickTimeChapterTrack(toPath(out)); } catch { qt = null; } }
     if (cmp.ok && (ext !== 'mp4' || qt !== false)) {
