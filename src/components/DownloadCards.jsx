@@ -54,8 +54,8 @@ export function ActiveCard({ job, onMenu, onAction, onPress }) {
     <Pressable onPress={onPress} onLongPress={onMenu} delayLongPress={350} accessibilityRole="button" accessibilityHint="Long press for more actions"
       style={{ minHeight: sizes.downloadCardH, margin: sizes.cardMargin, padding: sizes.cardPad, flexDirection: 'row', alignItems: 'center', gap: sizes.cardGap, borderRadius: sizes.radiusCard, borderWidth: 1, borderColor: job.status === 'failed' ? colors.error : colors.line, backgroundColor: colors.base200 }}>
       <PreviewWithChip job={job} />
-      <View style={{ flex: 1, gap: 6 }}>
-        <T size={type.option} weight="semibold" numberOfLines={failed ? 1 : 2} style={{ lineHeight: 20 }}>{job.title}</T>
+      <View style={{ flex: 1, gap: 5 }}>
+        <T size={type.option} weight="semibold" numberOfLines={1}>{job.title}</T>
         {job.status === 'failed' && job.error?.message ? <T size={type.meta} color={colors.error} numberOfLines={1}>{job.error.message}</T> : null}
         <ProgressBar value={job.progress} color={barColor} />
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
@@ -84,7 +84,7 @@ export function DoneCard({ job, onMenu, onPress }) {
         {audio ? <View style={{ position: 'absolute', right: 4, bottom: 4 }}><Feather name="music" size={14} color={colors.audio} /></View> : null}
       </Thumb>
       <View style={{ flex: 1, gap: 6 }}>
-        <T size={type.option + 1} weight="semibold" numberOfLines={1}>{job.title}</T>
+        <T size={type.option} weight="semibold" numberOfLines={2} style={{ lineHeight: 20 }}>{job.displayName ? job.displayName.replace(/\.[A-Za-z0-9]{2,4}$/, '') : job.title}</T>
         <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
           <Chip tone="primary" label={job.label} style={{ height: 24, justifyContent: 'center' }} />
           <Chip tone="neutral" label={job.container} style={{ height: 24, justifyContent: 'center' }} />

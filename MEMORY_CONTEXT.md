@@ -5,7 +5,7 @@
 ## Current state
 - **Standalone Android app** (React Native + Expo **SDK 58** (RN 0.88), expo-router). **No server, no Express, no remote DB.** The previous server-based design was removed completely in v2.0.0.
 - Design source of truth: `Pullr___Video___Audio_Downloader_UI-png.zip` (11 PNG screens). Tokens: `src/theme/tokens.js`.
-- **Latest build:** v2.1.0 (build 9).
+- **Latest build:** v2.5.0 (build 14).
 - **Verification status:** engine logic tested in Node with real FFmpeg + real SQLite (fake yt-dlp/MediaStore). **The Kotlin native module and the APK have NOT been compiled or run** (no Android SDK/network in the build sandbox). Expect first-build fixes. Not yet compared pixel-by-pixel with the designs.
 
 ## Architecture
@@ -86,6 +86,17 @@ Internet is used only to talk to the media platforms themselves (yt-dlp) and to 
 - Extract fallback: default client -> `youtube:player_client=android_vr` -> auto `update('stable')` once -> retry. Chosen client stored on job (`clientArgs`) so format ids match at download.
 - Download fallback plans: original selector -> generic height-based selector (MKV) -> generic + android_vr -> auto-update + retry. Final error keeps technical `error.detail` (shown on Details page + toast).
 - Tests added (`npm test`): comment parsing, comment-chapter e2e, fallback e2e, detail kept. NOT verified on a device.
+
+### v2.5.0 (build 14)
+- Chapters: Kotlin `hasQuickTimeChapterTrack` now walks MP4 boxes (moov: tref/chap + gmhd). ffmpeg `-f mp4` writes both chpl + QuickTime text track (verified with real ffmpeg 6.1). If chapters readable but QT track unconfirmed -> keep file, status `partial` (no longer discards chapters).
+- `formats.js`: size estimate = tbr (or vbr+abr) x duration when filesize/approx missing.
+- Cards: ActiveCard title 1 line; DoneCard title 2 lines.
+- Progress: caps 99 while downloading, 100 on last stream; status `merging`/`embedding` at 100.
+- In-app `ConfirmHost` (`confirm()` in AppContext) replaces Alert. Tapping a done card opens `Intent.createChooser` (Open with).
+- Save location: settings `saveTreeUri/saveLabel/locationAsked`; first-run `LocationPrompt`; Kotlin `publishToTree` (DocumentsContract); mediaRename/mediaDelete handle document URIs; job has `location`. Falls back to MediaStore if tree fails.
+- Notifications: `startKeepAlive(..., thumb)` large icon; native `notifyEvent` (BigPicture) for complete/failed; `ic_stat_pullr` vector small icon; expo-notifications plugin icon/colour.
+- New icon assets (SVG rendered with Chromium). Settings page rewritten; About shows current version only.
+- UNCOMPILED: new Kotlin (ThumbLoader, notifyEvent, publishToTree, QT check). If Gradle fails, look there first.
 
 ### v2.4.2 — regression fix
 - android_vr-ONLY first plan (v2.4.0) = 1 resolution + downloads not starting. Plans are `default,android_vr` then `android_vr`; thin (<2 video) result retries next client. Do NOT put android_vr alone first again.

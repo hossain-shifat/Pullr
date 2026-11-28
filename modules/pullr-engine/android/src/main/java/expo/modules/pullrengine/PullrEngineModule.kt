@@ -3,9 +3,11 @@ package expo.modules.pullrengine
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Environment
 import android.os.StatFs
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
@@ -146,17 +148,30 @@ class PullrEngineModule : Module() {
       }
     }
 
-    // MP4 QuickTime chapter track check: moov must contain tref -> chap reference + text media header.
+    // MP4 QuickTime chapter track check: walk top-level boxes, read moov, require tref -> chap + text media header (gmhd).
     Function("hasQuickTimeChapterTrack") { path: String ->
       RandomAccessFile(File(path), "r").use { raf ->
-        val span = minOf(raf.length(), 8L * 1024 * 1024).toInt()
-        fun scan(pos: Long): Boolean {
-          val buf = ByteArray(span)
-          raf.seek(pos); raf.readFully(buf)
-          val t = String(buf, Charsets.ISO_8859_1)
-          return t.contains("tref") && t.contains("chap") && t.contains("gmhd")
+        val len = raf.length()
+        var pos = 0L
+        var found = false
+        while (pos + 8 <= len && !found) {
+          raf.seek(pos)
+          val size32 = raf.readInt().toLong() and 0xffffffffL
+          val tb = ByteArray(4); raf.readFully(tb)
+          val type = String(tb, Charsets.ISO_8859_1)
+          var hdr = 8L
+          var size = size32
+          if (size32 == 1L) { size = raf.readLong(); hdr = 16L } else if (size32 == 0L) size = len - pos
+          if (size < hdr) break
+          if (type == "moov") {
+            val n = minOf(size - hdr, 64L * 1024 * 1024).toInt()
+            val buf = ByteArray(n); raf.readFully(buf)
+            val t = String(buf, Charsets.ISO_8859_1)
+            found = t.contains("tref") && t.contains("chap") && t.contains("gmhd")
+          }
+          pos += size
         }
-        scan(0L) || (raf.length() > span && scan(raf.length() - span))
+        found
       }
     }
 
@@ -197,20 +212,56 @@ class PullrEngineModule : Module() {
       try { ctx.contentResolver.openAssetFileDescriptor(Uri.parse(uri), "r")?.use { true } ?: false } catch (e: Exception) { false }
     }
 
+    // ---- user-chosen folder (Storage Access Framework tree URI) ----
+    fun docName(uri: Uri): String? =
+      ctx.contentResolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use {
+        if (it.moveToFirst()) it.getString(0) else null
+      }
+
+    AsyncFunction("publishToTree") { treeUri: String, src: String, name: String, mime: String, promise: Promise ->
+      background(promise) {
+        val resolver = ctx.contentResolver
+        val tree = Uri.parse(treeUri)
+        val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+        val doc = DocumentsContract.createDocument(resolver, parent, mime, name)
+          ?: throw CodedException("PUBLISH_FAILED", "cannot create file in the chosen folder", null)
+        val file = File(src)
+        try {
+          val out = resolver.openOutputStream(doc, "w") ?: throw CodedException("PUBLISH_FAILED", "cannot open output stream", null)
+          out.use { o -> file.inputStream().use { it.copyTo(o, 1 shl 20) } }
+        } catch (e: Exception) {
+          try { DocumentsContract.deleteDocument(resolver, doc) } catch (_: Exception) { }
+          throw CodedException("PUBLISH_FAILED", e.message ?: "publish failed", e)
+        }
+        mapOf("uri" to doc.toString(), "size" to file.length().toDouble(), "displayName" to (docName(doc) ?: name))
+      }
+    }
+
+    // MediaStore uri -> returns the new name (String). Document (SAF) uri -> returns {name, uri} because the uri changes.
     Function("mediaRename") { uri: String, newName: String ->
       val u = Uri.parse(uri)
-      ctx.contentResolver.update(u, ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, newName) }, null, null)
-      displayName(u) ?: newName
+      if (DocumentsContract.isDocumentUri(ctx, u)) {
+        val nu = DocumentsContract.renameDocument(ctx.contentResolver, u, newName) ?: throw CodedException("RENAME_FAILED", "rename failed", null)
+        mapOf("name" to (docName(nu) ?: newName), "uri" to nu.toString())
+      } else {
+        ctx.contentResolver.update(u, ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, newName) }, null, null)
+        displayName(u) ?: newName
+      }
     }
 
     Function("mediaDelete") { uri: String ->
-      try { ctx.contentResolver.delete(Uri.parse(uri), null, null) > 0 } catch (e: Exception) { false }
+      try {
+        val u = Uri.parse(uri)
+        if (DocumentsContract.isDocumentUri(ctx, u)) DocumentsContract.deleteDocument(ctx.contentResolver, u)
+        else ctx.contentResolver.delete(u, null, null) > 0
+      } catch (e: Exception) { false }
     }
 
     Function("mediaOpen") { uri: String, mime: String ->
       val i = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(uri), mime)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-      ctx.startActivity(i)
+      // Always show the system app chooser (installed players), never auto-launch a default.
+      ctx.startActivity(Intent.createChooser(i, "Open with").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION))
     }
 
     Function("mediaShare") { uri: String, mime: String, title: String ->
@@ -221,12 +272,41 @@ class PullrEngineModule : Module() {
     }
 
     // ---- keep process alive while downloading ----
-    Function("startKeepAlive") { title: String, text: String, progress: Int ->
+    Function("startKeepAlive") { title: String, text: String, progress: Int, thumb: String? ->
       val i = Intent(ctx, PullrKeepAliveService::class.java)
-        .putExtra("title", title).putExtra("text", text).putExtra("progress", progress)
+        .putExtra("title", title).putExtra("text", text).putExtra("progress", progress).putExtra("thumb", thumb ?: "")
       ctx.startForegroundService(i)
       Unit
     }
+    // Completed / failed alert that shows the video thumbnail (large icon + big picture). Tap opens the details page.
+    Function("notifyEvent") { id: String, title: String, body: String, thumb: String?, ok: Boolean ->
+      scope.launch {
+        try {
+          val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
+          val channelId = "pullr_events"
+          if (nm.getNotificationChannel(channelId) == null) {
+            nm.createNotificationChannel(android.app.NotificationChannel(channelId, "Download events", android.app.NotificationManager.IMPORTANCE_HIGH))
+          }
+          val bmp = ThumbLoader.get(thumb)
+          val icon = ctx.resources.getIdentifier("ic_stat_pullr", "drawable", ctx.packageName).takeIf { it != 0 } ?: android.R.drawable.stat_sys_download_done
+          val open = Intent(Intent.ACTION_VIEW, Uri.parse("pullr://details/$id")).setPackage(ctx.packageName)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+          val pi = android.app.PendingIntent.getActivity(ctx, id.hashCode(), open, android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
+          val b = android.app.Notification.Builder(ctx, channelId)
+            .setContentTitle(title).setContentText(body)
+            .setSmallIcon(icon).setColor(if (ok) 0xFF00C37A.toInt() else 0xFFE5484D.toInt())
+            .setAutoCancel(true).setContentIntent(pi)
+            .setCategory(if (ok) android.app.Notification.CATEGORY_STATUS else android.app.Notification.CATEGORY_ERROR)
+          if (bmp != null) {
+            b.setLargeIcon(bmp)
+            b.setStyle(android.app.Notification.BigPictureStyle().bigPicture(bmp).bigLargeIcon(null as Bitmap?).setSummaryText(body))
+          } else b.setStyle(android.app.Notification.BigTextStyle().bigText(body))
+          nm.notify(Math.abs(id.hashCode()) % 100000 + 10, b.build())
+        } catch (_: Exception) { }
+      }
+      Unit
+    }
+
     Function("stopKeepAlive") { ctx.stopService(Intent(ctx, PullrKeepAliveService::class.java)) }
   }
 

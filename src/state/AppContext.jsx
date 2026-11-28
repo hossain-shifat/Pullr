@@ -41,6 +41,10 @@ export function AppProvider({ children }) {
   const prefsRef = useRef(prefs);
   prefsRef.current = prefs;
 
+  const [confirmState, setConfirmState] = useState(null);
+  const confirmRes = useRef(null);
+  const confirm = useCallback((opts) => new Promise((resolve) => { confirmRes.current = resolve; setConfirmState(opts); }), []);
+  const resolveConfirm = useCallback((v) => { const r = confirmRes.current; confirmRes.current = null; setConfirmState(null); if (r) r(v); }, []);
   const showToast = useCallback((message, tone = 'info') => setToast({ message, tone, id: Date.now() }), []);
   useEffect(() => {
     if (!toast) return undefined;
@@ -74,8 +78,11 @@ export function AppProvider({ children }) {
   // completed / failed come straight from the engine (works even when the UI is not polling)
   useEffect(() => {
     engine.onJobEvent((kind, j) => {
-      if (kind === 'completed') notify('Download complete', j.title, j.id);
-      else if (kind === 'failed') notify('Download failed', `${j.title}\n${j.error?.message || 'Something went wrong'}`, j.id);
+      if (!prefsRef.current.notifications) return;
+      try { engine.notifyEvent(kind, j); } catch { // old native build: plain notification without thumbnail
+        if (kind === 'completed') notify('Download complete', j.title, j.id);
+        else if (kind === 'failed') notify('Download failed', `${j.title}\n${j.error?.message || 'Something went wrong'}`, j.id);
+      }
     });
     return () => engine.onJobEvent(null);
   }, [notify]);
@@ -281,6 +288,7 @@ export function AppProvider({ children }) {
     downloads, downloadsLoaded, refreshDownloads, jobAction,
     media, analyze, clearMedia, analyzeLinks, linkQueue, selectedId, setSelectedId, selectedOption, allOptions,
     startDownload, creating, loadCommentCandidates, applyCommentChapters,
+    confirm, confirmState, resolveConfirm,
     toast, showToast, clipboardUrl, acceptClipboard, dismissClipboard,
     query, setQuery,
     activeCount: downloads.active.filter((j) => j.status !== 'cancelled').length,

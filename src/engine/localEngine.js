@@ -91,7 +91,7 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
   function setStatus(j, status, extra = {}) {
     j.status = status; Object.assign(j, extra);
     persist(j, ['completed', 'failed', 'paused', 'cancelled', 'queued'].includes(status));
-    if (jobListener && (status === 'completed' || status === 'failed')) { try { jobListener(status, { id: j.id, title: j.title, error: j.error || null }); } catch { /* ignore */ } }
+    if (jobListener && (status === 'completed' || status === 'failed')) { try { jobListener(status, { id: j.id, title: j.title, thumbnail: j.thumbnail || null, error: j.error || null }); } catch { /* ignore */ } }
     syncKeepAlive();
   }
   /** Ongoing notification card: title, progress bar, "42% · 2.4 MB/s · 1.2 GB / 2.7 GB · 5m left". */
@@ -105,7 +105,7 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
       text = [`${one.progress}%`, fmtSpeed(one.speed), size, eta].filter(Boolean).join(' · ');
       progress = live.length > 1 ? Math.round(live.reduce((a, j) => a + (j.progress || 0), 0) / live.length) : one.progress;
     } else text = { queued: 'Queued', preparing: 'Preparing…', downloading: 'Connecting…', merging: 'Merging…', embedding: 'Embedding chapters…', verifying: 'Verifying…' }[one.status] || 'Working…';
-    return { title, text, progress };
+    return { title, text, progress, thumb: one.thumbnail || null };
   }
   function syncKeepAlive(force = true) {
     const live = [...jobs.values()].filter((j) => ACTIVE.has(j.status));
@@ -114,7 +114,7 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
       if (!force && now() - lastNotifyAt < 1000) return;
       lastNotifyAt = now(); keepAlive = true;
       const c = notifCard(live);
-      native.startKeepAlive(c.title, c.text, c.progress);
+      native.startKeepAlive(c.title, c.text, c.progress, c.thumb || '');
     } catch { /* service unavailable: downloads still run while app is open */ }
   }
 
@@ -135,10 +135,10 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     rt.lastEvent = now();
     if (line && !/^\[download\]\s+[\d.]+%/.test(line)) { rt.tail.push(line.slice(0, 200)); if (rt.tail.length > 14) rt.tail.shift(); }
     if (/\[download\]\s+Destination:/.test(line)) { if (rt.streamIndex > 0) rt.base += rt.lastTotal; rt.streamIndex++; rt.lastTotal = 0; return; }
-    if (/\[(Merger|VideoRemuxer|ExtractAudio|EmbedChapters|Fixup\w*)\]/.test(line)) { if (j.status === 'downloading') setStatus(j, 'merging', { progress: 98, speed: null, eta: null }); return; }
+    if (/\[(Merger|VideoRemuxer|ExtractAudio|EmbedChapters|Fixup\w*)\]/.test(line)) { if (j.status === 'downloading') setStatus(j, 'merging', { progress: 100, speed: null, eta: null }); return; }
     const m = line.match(/\[download\]\s+([\d.]+)%\s+of\s+~?\s*([\d.]+)\s*(B|KiB|MiB|GiB|TiB)/);
     if (!m) {
-      if (ev.progress > 0 && j.status === 'downloading') { j.progress = Math.min(98, Math.floor(ev.progress)); persist(j); }
+      if (ev.progress > 0 && j.status === 'downloading') { j.progress = Math.min(99, Math.floor(ev.progress)); persist(j); }
       return;
     }
     const curTotal = Number(m[2]) * UNIT[m[3]];
@@ -147,7 +147,11 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     j.downloaded = Math.round(rt.base + (pct / 100) * curTotal);
     const planned = (j.parts || []).reduce((a, b) => a + (b || 0), 0);
     j.total = Math.max(planned, rt.base + curTotal) || null;
-    j.progress = j.total ? Math.min(98, Math.floor((j.downloaded / j.total) * 100)) : Math.min(98, Math.floor(pct));
+    // Hold at 99 until the LAST stream finishes; then show a real 100% (status flips to merging at 100 next).
+    const lastStream = rt.streamIndex >= Math.max(1, (j.parts || []).length) && pct >= 99.9;
+    const cap = lastStream ? 100 : 99;
+    j.progress = j.total ? Math.min(cap, Math.floor((j.downloaded / j.total) * 100)) : Math.min(cap, Math.floor(pct));
+    if (lastStream) j.progress = 100;
     const sp = line.match(/at\s+([\d.]+)\s*(B|KiB|MiB|GiB)\/s/);
     let speed = sp ? Number(sp[1]) * UNIT[sp[2]] : null;
     const t = now();
@@ -251,7 +255,7 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
       estSize: opt.size || null,
       status: 'queued', progress: 0, downloaded: 0, total: opt.size || null, speed: null, eta: null, error: null,
       createdAt: now(), completedAt: null,
-      contentUri: null, displayName: null, mime: null, fileSize: null, tmpDir: `${fs.tmpRoot}${id}/`,
+      contentUri: null, location: null, displayName: null, mime: null, fileSize: null, tmpDir: `${fs.tmpRoot}${id}/`,
       chapters: {
         count: canon?.chapters.length || 0,
         list: canon?.chapters.map(({ title, startTime, endTime }) => ({ title, startTime, endTime })) || [],
@@ -300,13 +304,18 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
       const base = settings.filenameTemplate === 'title-quality' ? safeName(`${job.title} [${job.label}]`)
         : settings.filenameTemplate === 'title-id' && job.sourceId ? safeName(`${job.title} [${job.sourceId}]`) : safeName(job.title);
       const mime = mimeFor(ext, job.kind);
-      let pub;
-      try { pub = await native.publish(toPath(working), `${base}.${ext}`, mime, job.kind, settings.folderName); }
-      catch (e) { throw new EngineError(/ENOSPC|space/i.test(e?.message) ? 'INSUFFICIENT_STORAGE' : 'PERMISSION_DENIED', e?.message); }
+      let pub = null; let location = null;
+      if (settings.saveTreeUri) { // the folder the user chose; fall back to the default folder if it became unavailable
+        try { pub = await native.publishToTree(settings.saveTreeUri, toPath(working), `${base}.${ext}`, mime); location = settings.saveLabel || 'Chosen folder'; } catch { pub = null; }
+      }
+      if (!pub) {
+        try { pub = await native.publish(toPath(working), `${base}.${ext}`, mime, job.kind, settings.folderName); location = `${job.kind === 'video' ? 'Movies' : 'Music'}/${settings.folderName}`; }
+        catch (e) { throw new EngineError(/ENOSPC|space/i.test(e?.message) ? 'INSUFFICIENT_STORAGE' : 'PERMISSION_DENIED', e?.message); }
+      }
       if (settings.autoCleanTemp) await fs.remove(job.tmpDir);
       setStatus(job, 'completed', {
         progress: 100, downloaded: pub.size, total: pub.size, speed: null, eta: null, error: null,
-        contentUri: pub.uri, displayName: pub.displayName || `${base}.${ext}`, mime, fileSize: pub.size, completedAt: now(),
+        contentUri: pub.uri, location, displayName: pub.displayName || `${base}.${ext}`, mime, fileSize: pub.size, completedAt: now(),
         duration: probe?.duration || job.duration,
         media: probe ? { videoCodec: probe.videoCodec, audioCodec: probe.audioCodec, width: probe.width, height: probe.height } : null,
       });
@@ -386,7 +395,7 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     const v = biggest(streams.filter((x) => x.pr.hasVideo));
     const au = biggest(streams.filter((x) => x.pr.hasAudio && !x.pr.hasVideo));
     if (!v) return null;
-    setStatus(job, 'merging', { progress: 98, speed: null, eta: null });
+    setStatus(job, 'merging', { progress: 100, speed: null, eta: null });
     for (const ext of [...new Set([job.ext, 'mkv'])]) {
       const out = `${job.tmpDir}media.${ext}`;
       await fs.remove(out);
@@ -461,7 +470,7 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
         : { status: 'failed', message: 'FFmpeg was not available to embed chapters.' });
       return input;
     }
-    setStatus(job, 'embedding', { progress: 99, speed: null, eta: null });
+    setStatus(job, 'embedding', { progress: 100, speed: null, eta: null });
     const meta = `${job.tmpDir}chapters.ffmeta`;
     await fs.write(meta, toFfmetadata(canon));
     const out = `${job.tmpDir}chaptered.${ext}`;
@@ -481,7 +490,12 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
       mark({ status: 'verified', qtTrack: qt, tool: 'ffmpeg', message: ext === 'mp4' ? 'Chapters embedded and verified (QuickTime chapter track).' : 'Chapters embedded and verified (native Matroska).' });
       return out;
     }
-    mark({ status: 'failed', qtTrack: qt, message: cmp.ok ? 'Chapter track missing in output.' : cmp.message });
+    if (cmp.ok && ext === 'mp4' && qt === false) {
+      // Chapters are readable (MP4 chapter atom) but the QuickTime text track is missing: keep them rather than lose them.
+      mark({ status: 'partial', qtTrack: false, tool: 'ffmpeg', message: 'Chapters embedded (MP4 chapter atom). QuickTime chapter track could not be confirmed.' });
+      return out;
+    }
+    mark({ status: 'failed', qtTrack: qt, message: cmp.message });
     return input;
   }
 
@@ -500,6 +514,11 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
       return { ok: true, version: 'on-device', storage: { free: st.free, total: st.total, used: st.total != null && st.free != null ? st.total - st.free : null } };
     },
     onJobEvent(cb) { jobListener = cb; },
+    /** Completed / failed alert with the video thumbnail (native). Throws when the native build lacks it. */
+    notifyEvent(kind, j) {
+      const ok = kind === 'completed';
+      return native.notifyEvent(j.id, ok ? 'Download complete' : 'Download failed', ok ? j.title : `${j.title}\n${j.error?.message || 'Something went wrong'}`, j.thumbnail || '', ok);
+    },
     async extract(url, refresh) { return (await extract(url, refresh)).response; },
     /** Comments that contain >= 2 timestamps, best first. The user picks one. */
     async commentCandidates(url) {
@@ -568,7 +587,9 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
       if (!clean) throw new EngineError('BAD_REQUEST');
       if (j.status === 'completed' && j.contentUri && !view(j).fileMissing) {
         const ext = extOf(j.displayName) || j.ext;
-        j.displayName = native.mediaRename(j.contentUri, `${clean}.${ext}`) || `${clean}.${ext}`;
+        const rn = native.mediaRename(j.contentUri, `${clean}.${ext}`);
+        if (rn && typeof rn === 'object') { j.displayName = rn.name || `${clean}.${ext}`; if (rn.uri) j.contentUri = rn.uri; }
+        else j.displayName = rn || `${clean}.${ext}`;
       }
       j.title = clean.slice(0, 200); persist(j, true); return view(j);
     },

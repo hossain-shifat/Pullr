@@ -9,6 +9,9 @@ export const DEFAULTS = {
   filenameTemplate: 'title',    // 'title' | 'title-quality' | 'title-id'
   autoCleanTemp: true,
   folderName: 'Pullr',          // sub-folder inside Movies/ and Music/
+  saveTreeUri: '',              // SAF tree uri of the folder the user chose ('' = default Movies/Pullr, Music/Pullr)
+  saveLabel: '',                // readable path of that folder
+  locationAsked: false,         // the first-run location prompt was answered
   extraArgs: '',                // advanced yt-dlp args, e.g. --extractor-args youtube:player_client=android_vr
 };
 
@@ -23,6 +26,9 @@ export const VALIDATORS = {
   filenameTemplate: (v) => ['title', 'title-quality', 'title-id'].includes(v),
   autoCleanTemp: (v) => typeof v === 'boolean',
   folderName: (v) => typeof v === 'string' && /^[\w][\w .-]{0,39}$/.test(v) && !v.includes('..'),
+  saveTreeUri: (v) => typeof v === 'string' && v.length <= 800 && (v === '' || v.startsWith('content://')),
+  saveLabel: (v) => typeof v === 'string' && v.length <= 200,
+  locationAsked: (v) => typeof v === 'boolean',
   extraArgs: (v) => typeof v === 'string' && v.length <= 300 && tokenize(v).every((t) => !t.startsWith('-') || !BLOCKED_ARGS.test(t.split('=')[0])),
 };
 

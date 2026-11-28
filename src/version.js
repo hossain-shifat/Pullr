@@ -1,7 +1,18 @@
 // Single source of truth for the in-app version. Bump on EVERY code change (also app.json + package.json).
-export const APP_VERSION = '2.4.2';
-export const BUILD = 13;
+export const APP_VERSION = '2.5.0';
+export const BUILD = 14;
 export const RELEASE_NOTES = [
+  { version: '2.5.0', notes: [
+    'Chapters: stronger MP4 QuickTime chapter-track check; readable chapters are kept even if the QuickTime check fails.',
+    'Quality list: size is estimated from bitrate x duration when the site gives none (no more "Size n/a").',
+    'Cards: downloading card title on 1 line (percent, speed, size, time left kept); downloaded cards show 2 lines.',
+    'Notifications use the video thumbnail; new Pullr icon and notification icon.',
+    'Settings reorganised and aligned; shows current version only.',
+    'Delete/remove confirmation is now an in-app dialog.',
+    'Download reaches 100% first, then shows Merging.',
+    'Save location: asked once on first launch, shown and changeable in Settings.',
+    'Tapping a downloaded video opens the Android "Open with" app chooser.',
+  ] },
   { version: '2.4.2', notes: [
     'Fix: v2.4.0/2.4.1 regression - only one resolution and downloads not starting (android_vr-only client). Back to the full multi-client extraction.',
     'Fix: chapter / quality / comment sheets now scroll (sheet no longer wrapped in a touchable).',

@@ -1,4 +1,6 @@
 import React, { createContext, useContext, useState } from 'react';
+import { ConfirmHost } from './ConfirmModal';
+import { LocationPrompt } from './LocationPrompt';
 import { Pressable, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { usePathname, useRouter, Slot } from 'expo-router';
@@ -218,6 +220,8 @@ export function AppShell() {
           {layout.phone ? <BottomNav /> : null}
         </View>
         <Toast toast={toast} />
+        <ConfirmHost />
+        <LocationPrompt />
       </View>
       <AddLinksModal visible={addOpen} onClose={() => setAddOpen(false)} />
     </UiCtx.Provider>

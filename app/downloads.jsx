@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Alert, Modal, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Modal, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -73,7 +73,7 @@ export default function Downloads() {
   const layout = useLayout();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { downloads, jobAction, query, setQuery, showToast } = useApp();
+  const { downloads, jobAction, query, setQuery, showToast, confirm } = useApp();
   const { openAddLinks } = useUi();
   const [searchOpen, setSearchOpen] = useState(false);
   const [type_, setType] = useState('all');
@@ -101,8 +101,10 @@ export default function Downloads() {
   const running = active.filter((j) => ['queued', 'preparing', 'downloading'].includes(j.status));
 
   const run = async (fn, job) => { try { await fn(job); } catch (e) { showToast(e.message || 'Action failed', 'error'); } };
-  const confirmDelete = (job) => Alert.alert('Delete download?', `"${job.title}" and its file will be removed from your device.`, [
-    { text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: () => jobAction('remove', job.id) }]);
+  const confirmDelete = async (job) => {
+    const ok = await confirm({ title: 'Delete download?', message: `"${job.title}" and its file will be removed from your device.`, confirmLabel: 'Delete', danger: true });
+    if (ok) jobAction('remove', job.id);
+  };
 
   const activeItems = (j) => {
     const it = [];
@@ -117,8 +119,7 @@ export default function Downloads() {
   };
   const doneItems = (j) => [
     ...(j.hasFile ? [
-      { label: 'Play', icon: 'play', onPress: () => setPlayer(j) },
-      { label: 'Open', icon: 'external-link', onPress: () => run(openJobFile, j) },
+      { label: 'Play / Open with…', icon: 'play', onPress: () => run(openJobFile, j) },
       { label: 'Share', icon: 'share-2', onPress: () => run(shareJobFile, j) },
     ] : []),
     { label: 'Rename', icon: 'edit-2', onPress: () => setRename(j) },
@@ -152,7 +153,7 @@ export default function Downloads() {
               <Button label="Paste a link" onPress={() => router.navigate('/')} style={{ marginTop: 6, paddingHorizontal: 28 }} />
             </EmptyDashed>
           ) : <T color={colors.muted} style={{ textAlign: 'center', padding: 24 }}>No downloads match your filters.</T>
-        ) : shownDone.map((j) => <DoneCard key={j.id} job={j} onPress={() => router.push(`/details/${j.id}`)} onMenu={() => setMenu({ title: j.title, items: doneItems(j) })} />)}
+        ) : shownDone.map((j) => <DoneCard key={j.id} job={j} onPress={() => (j.hasFile ? run(openJobFile, j) : router.push(`/details/${j.id}`))} onMenu={() => setMenu({ title: j.title, items: doneItems(j) })} />)}
       </View>
     </View>
   );

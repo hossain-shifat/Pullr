@@ -30,7 +30,8 @@ const info = { duration: 12, formats: [
 ]};
 const o = buildOptions(info);
 assert.deepEqual(o.video.map((v) => v.height), [1440, 1080, 360]);
-assert.equal(o.audio[2].size, null);
+assert.equal(o.audio[2].size, 105000); // estimated: 70 kbps x 12 s
+assert.equal(buildOptions({ ...info, duration: 0 }).audio[2].size, null); // no duration: never invented
 assert.deepEqual(o.video.find((v) => v.height === 1080).parts, [224e6, 17e6]);
 assert.ok(buildOptions(info, { defaultFormat: 'mkv' }).video.every((v) => v.container === 'MKV'));
 const c = buildCanonical({ duration: 100, chapters: [{ title: 'B', start_time: 40, end_time: 80 }, { title: '', start_time: 0 }, { title: 'dup', start_time: 40 }, { title: 'late', start_time: 500 }] });

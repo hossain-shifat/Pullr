@@ -1,7 +1,14 @@
 // Builds the Video / Audio option list ONLY from real extractor data. Nothing is invented:
 // missing sizes stay null, resolutions not present are never listed.
 
-const sizeOf = (f) => (Number.isFinite(f?.filesize) ? f.filesize : Number.isFinite(f?.filesize_approx) ? f.filesize_approx : null);
+// Exact size if the extractor knows it, else an estimate from bitrate x duration (kbit/s -> bytes). Unknown stays null.
+const sizeOf = (f, dur) => {
+  if (Number.isFinite(f?.filesize)) return f.filesize;
+  if (Number.isFinite(f?.filesize_approx)) return f.filesize_approx;
+  const kbps = Number.isFinite(f?.tbr) && f.tbr > 0 ? f.tbr : (Number(f?.vbr) || 0) + (Number(f?.abr) || 0);
+  if (kbps > 0 && Number.isFinite(dur) && dur > 0) return Math.round((kbps * 1000 / 8) * dur);
+  return null;
+};
 const hasVideo = (f) => f.vcodec && f.vcodec !== 'none';
 const hasAudio = (f) => f.acodec && f.acodec !== 'none';
 const isAvc = (c) => /^(avc1|h264)/i.test(c || '');
@@ -52,7 +59,7 @@ export function buildOptions(info, { defaultFormat = 'mp4' } = {}) {
       codec: codecName(f.acodec),
       bitrate: abr || null,
       sampleRate: f.asr || null,
-      size: sizeOf(f),
+      size: sizeOf(f, info?.duration),
       chapters: false,
       selector: f.format_id,
     });
@@ -87,8 +94,8 @@ export function buildOptions(info, { defaultFormat = 'mp4' } = {}) {
     }
     if (defaultFormat === 'mkv') container = 'mkv'; // user prefers Matroska: accepts any codec, stream copy
     if (!isMuxed && !audio) continue; // video-only with no audio source: skip, never fake
-    const vs = sizeOf(pick);
-    const as = audio ? sizeOf(audio) : 0;
+    const vs = sizeOf(pick, info?.duration);
+    const as = audio ? sizeOf(audio, info?.duration) : 0;
     videoOpts.push({
       id: `v:${height}:${pick.format_id}`,
       kind: 'video',

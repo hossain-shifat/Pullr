@@ -143,7 +143,7 @@ export default function Details() {
 
           {done && job.hasFile ? (
             <View style={{ flexDirection: 'row', gap: 8 }}>
-              <Button label="Play" icon="play" flex={1.4} onPress={() => setPlay(true)} />
+              <Button label="Play" icon="play" flex={1.4} onPress={() => act(openJobFile)} />
               <Button label="Open" icon="external-link" variant="secondary" flex={1} onPress={() => act(openJobFile)} />
               <Button label="Share" icon="share-2" variant="secondary" flex={1} onPress={() => act(shareJobFile)} />
             </View>
@@ -168,7 +168,7 @@ export default function Details() {
               <Line icon="volume-2" label="Audio codec" value={job.media?.audioCodec || job.acodec} />
               <Line icon="database" label="Size" value={job.fileSize ? fmtBytes(job.fileSize) : job.estSize ? `~${fmtBytes(job.estSize)} (estimated)` : 'Unavailable'} />
               <Line icon="clock" label="Duration" value={job.duration ? fmtDuration(job.duration) : null} />
-              <Line icon="folder" label="Location" value={done ? (job.kind === 'video' ? 'Movies/Pullr' : 'Music/Pullr') : null} last />
+              <Line icon="folder" label="Location" value={done ? (job.location || (job.kind === 'video' ? 'Movies/Pullr' : 'Music/Pullr')) : null} last />
             </Card>
           </Section>
 

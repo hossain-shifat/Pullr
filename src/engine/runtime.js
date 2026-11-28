@@ -36,7 +36,7 @@ const uuid = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) =
 });
 
 // If this build has no native module (Expo Go, web, outdated APK) every call fails with a clear error.
-const unavailable = new Proxy({ mode: 'unavailable', onJobEvent: () => {} }, {
+const unavailable = new Proxy({ mode: 'unavailable', onJobEvent: () => {}, notifyEvent: () => { throw new EngineError('NO_ENGINE'); } }, {
   get: (t, k) => (k in t ? t[k] : async () => { throw new EngineError('NO_ENGINE'); }),
 });
 

@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
 import android.os.IBinder
 
 /**
@@ -26,22 +27,35 @@ class PullrKeepAliveService : Service() {
     if (nm.getNotificationChannel(channelId) == null) {
       nm.createNotificationChannel(NotificationChannel(channelId, "Downloads", NotificationManager.IMPORTANCE_LOW))
     }
-    val builder = Notification.Builder(this, channelId)
-      .setContentTitle(title)
-      .setContentText(text)
-      .setSmallIcon(android.R.drawable.stat_sys_download)
-      .setOngoing(true)
-      .setOnlyAlertOnce(true)
-      .setShowWhen(false)
-      .setCategory(Notification.CATEGORY_PROGRESS)
-    if (progress >= 0) builder.setProgress(100, progress, false) else builder.setProgress(0, 0, true)
-    val launch = packageManager.getLaunchIntentForPackage(packageName)
-    if (launch != null) {
-      builder.setContentIntent(
-        PendingIntent.getActivity(this, 0, launch, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-      )
+    val thumb = intent?.getStringExtra("thumb")
+    val icon = resources.getIdentifier("ic_stat_pullr", "drawable", packageName).takeIf { it != 0 } ?: android.R.drawable.stat_sys_download
+    fun build(bmp: Bitmap?): Notification {
+      val builder = Notification.Builder(this, channelId)
+        .setContentTitle(title)
+        .setContentText(text)
+        .setSmallIcon(icon)
+        .setColor(0xFF00C37A.toInt())
+        .setOngoing(true)
+        .setOnlyAlertOnce(true)
+        .setShowWhen(false)
+        .setCategory(Notification.CATEGORY_PROGRESS)
+      if (bmp != null) builder.setLargeIcon(bmp)
+      if (progress >= 0) builder.setProgress(100, progress, false) else builder.setProgress(0, 0, true)
+      val launch = packageManager.getLaunchIntentForPackage(packageName)
+      if (launch != null) {
+        builder.setContentIntent(
+          PendingIntent.getActivity(this, 0, launch, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        )
+      }
+      return builder.build()
     }
-    startForeground(4711, builder.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+    startForeground(4711, build(ThumbLoader.cached(thumb)), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+    if (!thumb.isNullOrBlank() && ThumbLoader.cached(thumb) == null) {
+      Thread {
+        val bmp = ThumbLoader.get(thumb)
+        if (bmp != null) try { nm.notify(4711, build(bmp)) } catch (_: Exception) { }
+      }.start()
+    }
     return START_NOT_STICKY
   }
 }
