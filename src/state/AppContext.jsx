@@ -48,10 +48,37 @@ export function AppProvider({ children }) {
     return () => clearTimeout(t);
   }, [toast]);
 
-  const notify = useCallback(async (title, body) => {
+  const notify = useCallback(async (title, body, jobId) => {
     if (!prefsRef.current.notifications) return;
-    try { await Notifications.scheduleNotificationAsync({ content: { title, body }, trigger: null }); } catch { /* permission denied */ }
+    try { await Notifications.scheduleNotificationAsync({ content: { title, body, data: { jobId: jobId || null } }, trigger: Platform.OS === 'android' ? { channelId: 'pullr_events' } : null }); } catch { /* permission denied */ }
   }, []);
+
+  // channel + runtime permission (Android 13+ never shows notifications until this is granted)
+  useEffect(() => {
+    if (!ready) return;
+    (async () => {
+      try {
+        if (Platform.OS === 'android') await Notifications.setNotificationChannelAsync('pullr_events', { name: 'Download events', importance: Notifications.AndroidImportance.HIGH });
+        if (prefsRef.current.notifications) await Notifications.requestPermissionsAsync();
+      } catch { /* ignore */ }
+    })();
+  }, [ready]);
+  // tapping a notification opens that download
+  useEffect(() => {
+    const sub = Notifications.addNotificationResponseReceivedListener((r) => {
+      const id = r?.notification?.request?.content?.data?.jobId;
+      router.push(id ? `/details/${id}` : '/downloads');
+    });
+    return () => sub.remove();
+  }, [router]);
+  // completed / failed come straight from the engine (works even when the UI is not polling)
+  useEffect(() => {
+    engine.onJobEvent((kind, j) => {
+      if (kind === 'completed') notify('Download complete', j.title, j.id);
+      else if (kind === 'failed') notify('Download failed', `${j.title}\n${j.error?.message || 'Something went wrong'}`, j.id);
+    });
+    return () => engine.onJobEvent(null);
+  }, [notify]);
 
   // ---------- preferences (UI only; engine settings live in SQLite) ----------
   useEffect(() => {
@@ -94,8 +121,8 @@ export function AppProvider({ children }) {
       for (const j of [...d.active, ...d.completed]) {
         const before = prevStatus.current[j.id];
         if (before && before !== j.status) {
-          if (j.status === 'completed') { showToast(`Downloaded: ${j.title}`, 'success'); notify('Download completed', j.title); }
-          else if (j.status === 'failed') { showToast(`Failed: ${j.error?.message || j.title}${j.error?.detail ? ` (${j.error.detail.slice(0, 120)})` : ''}`, 'error'); notify('Download failed', j.error?.message || j.title); }
+          if (j.status === 'completed') { showToast(`Downloaded: ${j.title}`, 'success'); }
+          else if (j.status === 'failed') { showToast(`Failed: ${j.error?.message || j.title}`, 'error'); }
           else if (j.status === 'cancelled') showToast('Download cancelled', 'info');
         }
         prevStatus.current[j.id] = j.status;
@@ -189,7 +216,6 @@ export function AppProvider({ children }) {
     try {
       await engine.createDownload(media.data.url, selectedOption.id);
       showToast('Download started', 'success');
-      notify('Download started', media.data.title);
       await refreshDownloads();
       analyzeNext();
       router.push('/downloads'); // only after the engine created the persistent job
@@ -198,7 +224,7 @@ export function AppProvider({ children }) {
       showToast(e.message, 'error');
       return false;
     } finally { setCreating(false); }
-  }, [media.data, selectedOption, creating, refreshDownloads, analyzeNext, router, showToast, notify]);
+  }, [media.data, selectedOption, creating, refreshDownloads, analyzeNext, router, showToast]);
 
   const analyzeLinks = useCallback((urls) => {
     const valid = urls.map(classifyUrl).filter((c) => c.status !== 'invalid').map((c) => c.url);

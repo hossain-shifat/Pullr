@@ -10,7 +10,7 @@ import { useLayout } from '../src/hooks/useLayout';
 import { useApp } from '../src/state/AppContext';
 import { Logo, StorageChip, ThemeToggle, useUi } from '../src/components/Shell';
 import { T, Button, Card, IconButton, Thumb } from '../src/components/Ui';
-import { SourceRow, MediaCard, QuickPick, ChaptersPanel } from '../src/components/MediaCard';
+import { SourceRow, MediaCard, QuickPick, ChaptersPanel, ChaptersSheet } from '../src/components/MediaCard';
 import { QualitySheet } from '../src/components/QualitySheet';
 import { CommentChaptersCard } from '../src/components/CommentPicker';
 import { FormatTable } from '../src/components/FormatTable';
@@ -104,19 +104,6 @@ function ErrorState() {
   );
 }
 
-function ChaptersModal({ visible, onClose, chapters }) {
-  const { colors } = useTheme();
-  return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <Pressable style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' }} onPress={onClose}>
-        <Pressable style={{ maxHeight: '80%', backgroundColor: colors.base100, borderTopLeftRadius: sizes.radiusSheet, borderTopRightRadius: sizes.radiusSheet, padding: 16, paddingBottom: 24 }}>
-          <ScrollView showsVerticalScrollIndicator={false}><ChaptersPanel chapters={chapters} all /></ScrollView>
-        </Pressable>
-      </Pressable>
-    </Modal>
-  );
-}
-
 export default function Home() {
   const { colors } = useTheme();
   const layout = useLayout();
@@ -156,7 +143,7 @@ export default function Home() {
           <Button label="Download" icon="download" flex={1.5} disabled={!selectedOption} loading={creating} onPress={startDownload} />
         </View>
         <QualitySheet visible={sheet} onClose={() => setSheet(false)} />
-        <ChaptersModal visible={chap} onClose={() => setChap(false)} chapters={data.chapters} />
+        <ChaptersSheet visible={chap} onClose={() => setChap(false)} chapters={data.chapters} />
       </View>
     );
   }
@@ -167,19 +154,20 @@ export default function Home() {
       {layout.desktop ? (
         <View style={{ flexDirection: 'row', gap: sizes.panelGap, alignItems: 'flex-start' }}>
           <View style={{ width: sizes.sourceCol, gap: 16 }}>
-            <MediaCard data={data} onClear={clearMedia} />
+            <MediaCard data={data} onClear={clearMedia} onPreviewChapters={() => setChap(true)} />
             <CommentChaptersCard data={data} />
-            <ChaptersPanel chapters={data.chapters} />
+            <ChaptersPanel chapters={data.chapters} onShowAll={() => setChap(true)} />
           </View>
           <View style={{ flex: 1, height: Math.max(560, layout.height - 240) }}><FormatTable /></View>
         </View>
       ) : (
         <>
-          <MediaCard data={data} horizontal onClear={clearMedia} />
+          <MediaCard data={data} horizontal onClear={clearMedia} onPreviewChapters={() => setChap(true)} />
           <CommentChaptersCard data={data} />
           <View style={{ height: 620 }}><FormatTable /></View>
         </>
       )}
+      <ChaptersSheet visible={chap} onClose={() => setChap(false)} chapters={data.chapters} />
     </ScrollView>
   );
 }

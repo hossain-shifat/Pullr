@@ -87,6 +87,12 @@ Internet is used only to talk to the media platforms themselves (yt-dlp) and to 
 - Download fallback plans: original selector -> generic height-based selector (MKV) -> generic + android_vr -> auto-update + retry. Final error keeps technical `error.detail` (shown on Details page + toast).
 - Tests added (`npm test`): comment parsing, comment-chapter e2e, fallback e2e, detail kept. NOT verified on a device.
 
+### v2.4.0 — notifications, card/details redesign, chapters sheet
+- Native: `PullrKeepAliveService` now shows title + progress bar + "42% · speed · size · ETA" (`startKeepAlive(title,text,progress)`); tap opens app. UNCOMPILED Kotlin: if EAS fails at gradle, check this file first.
+- JS: `engine.onJobEvent` -> completed/failed notifications on channel `pullr_events`; POST_NOTIFICATIONS requested at start; tap opens `/details/<id>`.
+- Active cards: round pause/resume/retry button, long-press = old 3-dot menu. Details page rebuilt. ChaptersSheet (scrolls) + "Show all N chapters" button.
+- Analyze: android_vr client first (no JS player work), then default+android_vr.
+
 ### v2.3.0 — manual comment chapters, faster analyze, download watchdog
 - RULE: every code change bumps version in `src/version.js` (APP_VERSION/BUILD/RELEASE_NOTES), `app.json`, `package.json`. Settings > About shows version + what's new.
 - Comment chapters are MANUAL: `commentsAvailable` only when description/metadata has no chapters (or to change a pick). Engine: `commentCandidates(url)` (top ~100 comments with >=2 timestamps) + `useCommentChapters(url, id|null)`. UI: `CommentChaptersCard` + `CommentPicker`. No comment fetch at analyze.

@@ -1,6 +1,7 @@
 import { buildOptions } from './lib/formats';
 import { buildCanonical, toFfmetadata, parseCommentChapters } from './lib/chapters';
 import { EngineError, classifyYtdlpError, errorDetail } from './lib/errors';
+import { fmtSpeed, fmtBytes } from '../lib/format';
 import { parseUrlLite } from './lib/urlCheck';
 import { parseFfmpegInfo, compareChapters } from './lib/ffmpegParse';
 import { safeName, mimeFor, extOf } from './lib/names';
@@ -49,6 +50,8 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
   let ffmpegOk = null;
   let lastKeepText = '';
   let autoUpdated = false;
+  let jobListener = null;      // UI hook: completed / failed notifications
+  let lastNotifyAt = 0;
   const commentChoice = new Map(); // url -> chapters the user picked from a comment
 
   // ---------------- boot ----------------
@@ -88,17 +91,32 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
   function setStatus(j, status, extra = {}) {
     j.status = status; Object.assign(j, extra);
     persist(j, ['completed', 'failed', 'paused', 'cancelled', 'queued'].includes(status));
+    if (jobListener && (status === 'completed' || status === 'failed')) { try { jobListener(status, { id: j.id, title: j.title, error: j.error || null }); } catch { /* ignore */ } }
     syncKeepAlive();
   }
-  function syncKeepAlive() {
+  /** Ongoing notification card: title, progress bar, "42% · 2.4 MB/s · 1.2 GB / 2.7 GB · 5m left". */
+  function notifCard(live) {
+    const one = live.find((j) => j.status === 'downloading') || live[0];
+    const title = live.length > 1 ? `${live.length} downloads in progress` : one.title;
+    let text; let progress = -1;
+    if (one.status === 'downloading' && one.progress > 0) {
+      const size = one.total ? `${fmtBytes(one.downloaded) || '0 B'} / ${fmtBytes(one.total)}` : fmtBytes(one.downloaded);
+      const eta = one.eta != null ? (one.eta < 60 ? `${one.eta}s left` : one.eta < 3600 ? `${Math.round(one.eta / 60)}m left` : `${(one.eta / 3600).toFixed(1)}h left`) : null;
+      text = [`${one.progress}%`, fmtSpeed(one.speed), size, eta].filter(Boolean).join(' · ');
+      progress = live.length > 1 ? Math.round(live.reduce((a, j) => a + (j.progress || 0), 0) / live.length) : one.progress;
+    } else text = { queued: 'Queued', preparing: 'Preparing…', downloading: 'Connecting…', merging: 'Merging…', embedding: 'Embedding chapters…', verifying: 'Verifying…' }[one.status] || 'Working…';
+    return { title, text, progress };
+  }
+  function syncKeepAlive(force = true) {
     const live = [...jobs.values()].filter((j) => ACTIVE.has(j.status));
     try {
-      if (live.length && !keepAlive) { keepAlive = true; native.startKeepAlive(textFor(live)); }
-      else if (!live.length && keepAlive) { keepAlive = false; lastKeepText = ''; native.stopKeepAlive(); }
-      else if (live.length) { const t = textFor(live); if (t !== lastKeepText) { lastKeepText = t; native.startKeepAlive(t); } }
+      if (!live.length) { if (keepAlive) { keepAlive = false; lastKeepText = ''; native.stopKeepAlive(); } return; }
+      if (!force && now() - lastNotifyAt < 1000) return;
+      lastNotifyAt = now(); keepAlive = true;
+      const c = notifCard(live);
+      native.startKeepAlive(c.title, c.text, c.progress);
     } catch { /* service unavailable: downloads still run while app is open */ }
   }
-  const textFor = (live) => `${live.length} download${live.length > 1 ? 's' : ''} · ${Math.round(live.reduce((a, j) => a + (j.progress || 0), 0) / live.length / 5) * 5}%`;
 
   const view = (j) => {
     const { tmpDir, selector, parts, clientArgs, ...rest } = j;
@@ -141,6 +159,7 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     j.speed = speed;
     j.eta = ev.eta >= 0 ? Math.round(ev.eta) : null;
     persist(j);
+    syncKeepAlive(false);
   }
 
   // ---------------- extraction ----------------
@@ -157,13 +176,14 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
   async function extractWithFallback(safe, extra) {
     const yt = YT_RE.test(safe);
     const plans = [null];
-    if (yt && !/player_client/.test(settings.extraArgs || '')) { plans[0] = YT_MULTI; plans.push(YT_ANDROID); }
+    if (yt && !/player_client/.test(settings.extraArgs || '')) { plans[0] = YT_ANDROID; plans.push(YT_MULTI); } // android_vr first: no JS player / n-sig work = much faster
     let lastErr = new EngineError('EXTRACT_FAILED');
     for (let round = 0; round < 2; round++) {
       for (const plan of plans) {
         try {
           const info = await runExtract(safe, extra, plan);
-          if (!buildOptions(info, { defaultFormat: settings.defaultFormat }).video.length && !buildOptions(info, { defaultFormat: settings.defaultFormat }).audio.length) throw new EngineError('NO_FORMATS');
+          const bo = buildOptions(info, { defaultFormat: settings.defaultFormat });
+          if (!bo.video.length && !bo.audio.length) throw new EngineError('NO_FORMATS');
           info._clientArgs = plan;
           return info;
         } catch (e) {
@@ -421,6 +441,7 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
       const st = await native.storage();
       return { ok: true, version: 'on-device', storage: { free: st.free, total: st.total, used: st.total != null && st.free != null ? st.total - st.free : null } };
     },
+    onJobEvent(cb) { jobListener = cb; },
     async extract(url, refresh) { return (await extract(url, refresh)).response; },
     /** Comments that contain >= 2 timestamps, best first. The user picks one. */
     async commentCandidates(url) {

@@ -135,7 +135,7 @@ export default function Downloads() {
       <View style={{ padding: 4 }}>
         {filteredActive.length === 0 ? (
           <EmptyDashed style={{ height: 120, flexDirection: 'row', gap: 12, margin: 4 }}><Feather name="inbox" size={22} color={colors.muted} /><T color={colors.muted}>No active downloads</T></EmptyDashed>
-        ) : filteredActive.map((j) => <ActiveCard key={j.id} job={j} onPress={() => router.push(`/details/${j.id}`)} onRetry={() => jobAction('retry', j.id)} onMenu={() => setMenu({ title: j.title, items: activeItems(j) })} />)}
+        ) : filteredActive.map((j) => <ActiveCard key={j.id} job={j} onPress={() => router.push(`/details/${j.id}`)} onAction={() => jobAction(j.status === 'paused' ? 'resume' : ['failed', 'cancelled'].includes(j.status) ? 'retry' : 'pause', j.id)} onMenu={() => setMenu({ title: j.title, items: activeItems(j) })} />)}
       </View>
     </View>
   );

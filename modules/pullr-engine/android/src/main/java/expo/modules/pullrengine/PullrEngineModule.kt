@@ -221,8 +221,9 @@ class PullrEngineModule : Module() {
     }
 
     // ---- keep process alive while downloading ----
-    Function("startKeepAlive") { text: String ->
-      val i = Intent(ctx, PullrKeepAliveService::class.java).putExtra("text", text)
+    Function("startKeepAlive") { title: String, text: String, progress: Int ->
+      val i = Intent(ctx, PullrKeepAliveService::class.java)
+        .putExtra("title", title).putExtra("text", text).putExtra("progress", progress)
       ctx.startForegroundService(i)
       Unit
     }

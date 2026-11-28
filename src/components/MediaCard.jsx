@@ -1,10 +1,11 @@
 import React from 'react';
-import { Pressable, View } from 'react-native';
+import { Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { useTheme } from '../theme/ThemeProvider';
 import { sizes, type } from '../theme/tokens';
 import { fmtDuration, fmtViews, fmtTimestamp, fmtEst } from '../lib/format';
-import { T, Chip, Thumb, Card, ChaptersBadge } from './Ui';
+import { T, Chip, Thumb, Card, ChaptersBadge, IconButton } from './Ui';
 
 export function SourceRow({ media, onClear, status, newLinkLabel }) {
   const { colors } = useTheme();
@@ -129,12 +130,36 @@ export function QuickPick({ data, selectedId, onSelect }) {
   );
 }
 
-export function ChaptersPanel({ chapters, style, all }) {
+/** Vertical timeline: fixed-width tabular timestamps, titles wrap to 2 lines, dot + connecting line. */
+export function ChapterTimeline({ list }) {
+  const { colors } = useTheme();
+  const DOT_Y = 18;
+  return (
+    <View>
+      {list.map((c, i) => {
+        const first = i === 0; const last = i === list.length - 1;
+        return (
+          <View key={i} style={{ flexDirection: 'row', minHeight: 40 }}>
+            <View style={{ width: 16, alignItems: 'center' }}>
+              {!(first && last) ? <View style={[{ position: 'absolute', width: 2, backgroundColor: colors.line }, first ? { top: DOT_Y, bottom: 0 } : last ? { top: 0, height: DOT_Y } : { top: 0, bottom: 0 }]} /> : null}
+              <View style={{ marginTop: DOT_Y - 4, width: 8, height: 8, borderRadius: 4, backgroundColor: first ? colors.chapters : colors.muted }} />
+            </View>
+            <View style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 10, paddingLeft: 8 }}>
+              <T size={type.body} weight="medium" color={first ? colors.chapters : colors.muted} style={{ width: 62, lineHeight: 20, fontVariant: ['tabular-nums'] }}>{fmtTimestamp(c.startTime)}</T>
+              <T size={type.body} numberOfLines={2} style={{ flex: 1, lineHeight: 20 }}>{c.title}</T>
+            </View>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+export function ChaptersPanel({ chapters, style, onShowAll }) {
   const { colors } = useTheme();
   const list = chapters.list;
   if (!list.length) return null;
-  const shown = all ? list : list.slice(0, 6);
-  const DOT_Y = 18;
+  const shown = onShowAll ? list.slice(0, 5) : list;
   return (
     <Card style={[{ borderRadius: sizes.radiusPanel }, style]}>
       <View style={{ minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.line }}>
@@ -144,24 +169,40 @@ export function ChaptersPanel({ chapters, style, all }) {
         </View>
         <ChaptersBadge count={chapters.count ?? list.length} />
       </View>
-      <View style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
-        {shown.map((c, i) => {
-          const first = i === 0; const last = i === shown.length - 1;
-          return (
-            <View key={i} style={{ flexDirection: 'row', minHeight: 40 }}>
-              <View style={{ width: 16, alignItems: 'center' }}>
-                {!(first && last) ? <View style={[{ position: 'absolute', width: 2, backgroundColor: colors.line }, first ? { top: DOT_Y, bottom: 0 } : last ? { top: 0, height: DOT_Y } : { top: 0, bottom: 0 }]} /> : null}
-                <View style={{ marginTop: DOT_Y - 4, width: 8, height: 8, borderRadius: 4, backgroundColor: first ? colors.chapters : colors.muted }} />
-              </View>
-              <View style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 10, paddingLeft: 8 }}>
-                <T size={type.body} weight="medium" color={first ? colors.chapters : colors.muted} style={{ width: 62, lineHeight: 20, fontVariant: ['tabular-nums'] }}>{fmtTimestamp(c.startTime)}</T>
-                <T size={type.body} numberOfLines={2} style={{ flex: 1, lineHeight: 20 }}>{c.title}</T>
-              </View>
-            </View>
-          );
-        })}
-        {list.length > shown.length ? <T size={type.meta} color={colors.muted} style={{ marginTop: 4, paddingVertical: 8, paddingLeft: 24 }}>{`+ ${list.length - shown.length} more · embedded in video downloads only`}</T> : null}
-      </View>
+      <View style={{ paddingHorizontal: 16, paddingVertical: 8 }}><ChapterTimeline list={shown} /></View>
+      {onShowAll && list.length > shown.length ? (
+        <Pressable accessibilityRole="button" onPress={onShowAll} style={({ pressed }) => ({ minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: pressed ? colors.base300 : 'transparent' })}>
+          <T size={type.body} weight="semibold" color={colors.primary}>{`Show all ${list.length} chapters`}</T>
+          <Feather name="chevron-right" size={16} color={colors.primary} />
+        </Pressable>
+      ) : null}
     </Card>
+  );
+}
+
+/** Bottom sheet with a real scrolling list of every chapter. */
+export function ChaptersSheet({ visible, onClose, chapters }) {
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const list = chapters?.list || [];
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+      <Pressable style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end', alignItems: 'center' }} onPress={onClose}>
+        <Pressable style={{ width: '100%', maxWidth: 560, height: Math.min(height * 0.82, 40 + 56 + list.length * 44 + insets.bottom + 24), minHeight: Math.min(height * 0.5, 320), backgroundColor: colors.base100, borderTopLeftRadius: sizes.radiusSheet, borderTopRightRadius: sizes.radiusSheet, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' }}>
+          <View style={{ height: 56, flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 16, paddingRight: 8, borderBottomWidth: 1, borderBottomColor: colors.line }}>
+            <View style={{ flex: 1 }}>
+              <T size={type.sheet} weight="semibold">Chapters</T>
+              {chapters?.source === 'comment' ? <T size={type.meta} color={colors.muted}>Found in a video comment</T> : null}
+            </View>
+            <ChaptersBadge count={chapters?.count ?? list.length} />
+            <IconButton name="x" label="Close" onPress={onClose} />
+          </View>
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 16 + insets.bottom }} showsVerticalScrollIndicator>
+            <ChapterTimeline list={list} />
+          </ScrollView>
+        </Pressable>
+      </Pressable>
+    </Modal>
   );
 }

@@ -1,7 +1,14 @@
 // Single source of truth for the in-app version. Bump on EVERY code change (also app.json + package.json).
-export const APP_VERSION = '2.3.0';
-export const BUILD = 10;
+export const APP_VERSION = '2.4.0';
+export const BUILD = 11;
 export const RELEASE_NOTES = [
+  { version: '2.4.0', notes: [
+    'Chapters: "Show all N chapters" button; chapter sheet now scrolls.',
+    'Downloads: pause / resume / retry button on active cards, long-press for the menu, tidy percent / speed / size / ETA layout.',
+    'Details page redesigned: live speed, downloaded / total size, time left, actions.',
+    'Notifications: live download card with progress bar, plus complete and failed alerts (permission now requested).',
+    'Faster analyze: fast YouTube client first.',
+  ] },
   { version: '2.3.0', notes: [
     'Chapters: manual "Choose from comments" picker (only when the description has no chapters). No more auto-grabbing.',
     'Home: removed the "Ready" link card; thumbnail preview while analyzing for faster perceived loading.',
