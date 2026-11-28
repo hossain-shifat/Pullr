@@ -10,48 +10,67 @@ import android.provider.MediaStore
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
+import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.io.File
 import java.io.RandomAccessFile
 
 /**
  * On-device engine: runs yt-dlp (bundled Python) and FFmpeg inside the app process.
- * No server involved. All heavy calls run on Dispatchers.IO.
+ * No server involved. Long-running work runs on Dispatchers.IO and settles a Promise
+ * (documented Expo Modules API: AsyncFunction { args..., promise: Promise -> }).
  */
 class PullrEngineModule : Module() {
+  private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
   private val ctx: Context
     get() = appContext.reactContext?.applicationContext
       ?: throw CodedException("NO_CONTEXT", "React context unavailable", null)
 
   private var ready = false
 
+  /** Run [block] off the JS/module thread and resolve/reject the promise with its result. */
+  private fun background(promise: Promise, block: () -> Any?) {
+    scope.launch {
+      try {
+        promise.resolve(block())
+      } catch (e: CodedException) {
+        promise.reject(e)
+      } catch (e: Throwable) {
+        promise.reject(CodedException("ENGINE_ERROR", e.message ?: e.javaClass.simpleName, e))
+      }
+    }
+  }
+
+  private fun ensureInit() {
+    if (ready) return
+    try {
+      YoutubeDL.getInstance().init(ctx)
+      FFmpeg.getInstance().init(ctx)
+      ready = true
+    } catch (e: Exception) {
+      throw CodedException("INIT_FAILED", e.message ?: "init failed", e)
+    }
+  }
+
   override fun definition() = ModuleDefinition {
     Name("PullrEngine")
     Events("onProgress")
 
     // Unpacks bundled python/yt-dlp/ffmpeg on first run, then is a cheap no-op.
-    AsyncFunction("init") Coroutine {
-      withContext(Dispatchers.IO) {
-        if (!ready) {
-          try {
-            YoutubeDL.getInstance().init(ctx)
-            FFmpeg.getInstance().init(ctx)
-            ready = true
-          } catch (e: Exception) {
-            throw CodedException("INIT_FAILED", e.message ?: "init failed", e)
-          }
-        }
-        true
-      }
+    AsyncFunction("init") { promise: Promise ->
+      background(promise) { ensureInit(); true }
     }
 
     // yt-dlp --dump-single-json. Returns raw JSON text.
-    AsyncFunction("extract") Coroutine { url: String, flags: List<String>, opts: Map<String, String> ->
-      withContext(Dispatchers.IO) {
+    AsyncFunction("extract") { url: String, flags: List<String>, opts: Map<String, String>, promise: Promise ->
+      background(promise) {
         try {
           val req = YoutubeDLRequest(url)
           flags.forEach { req.addOption(it) }
@@ -69,8 +88,8 @@ class PullrEngineModule : Module() {
     }
 
     // flags: valueless options. opts: option -> value. Progress arrives via onProgress events.
-    AsyncFunction("download") Coroutine { id: String, url: String, flags: List<String>, opts: Map<String, String> ->
-      withContext(Dispatchers.IO) {
+    AsyncFunction("download") { id: String, url: String, flags: List<String>, opts: Map<String, String>, promise: Promise ->
+      background(promise) {
         val req = YoutubeDLRequest(url)
         flags.forEach { req.addOption(it) }
         opts.forEach { (k, v) -> req.addOption(k, v) }
@@ -93,8 +112,8 @@ class PullrEngineModule : Module() {
     }
 
     // Reflection keeps compilation independent of the library's UpdateChannel type layout.
-    AsyncFunction("update") Coroutine { channel: String ->
-      withContext(Dispatchers.IO) {
+    AsyncFunction("update") { channel: String, promise: Promise ->
+      background(promise) {
         try {
           val ydl = YoutubeDL.getInstance()
           val value = updateChannelValue(if (channel == "nightly") "NIGHTLY" else "STABLE")
@@ -109,8 +128,8 @@ class PullrEngineModule : Module() {
     // ---- direct ffmpeg access (chapter embedding + verification) ----
     Function("hasFfmpeg") { findFfmpeg() != null }
 
-    AsyncFunction("runFfmpeg") Coroutine { args: List<String> ->
-      withContext(Dispatchers.IO) {
+    AsyncFunction("runFfmpeg") { args: List<String>, promise: Promise ->
+      background(promise) {
         val bin = findFfmpeg() ?: throw CodedException("NO_FFMPEG", "ffmpeg binary not found", null)
         val pb = ProcessBuilder(listOf(bin.absolutePath) + args)
         pb.environment()["LD_LIBRARY_PATH"] = ffmpegLibPath()
@@ -137,7 +156,7 @@ class PullrEngineModule : Module() {
           val t = String(buf, Charsets.ISO_8859_1)
           return t.contains("tref") && t.contains("chap") && t.contains("gmhd")
         }
-        scan(0) || (raf.length() > span && scan(raf.length() - span))
+        scan(0L) || (raf.length() > span && scan(raf.length() - span))
       }
     }
 
@@ -148,8 +167,8 @@ class PullrEngineModule : Module() {
     }
 
     // ---- MediaStore (Android 10+; minSdk is 29): video -> Movies/<folder>, audio -> Music/<folder> ----
-    AsyncFunction("publish") Coroutine { src: String, name: String, mime: String, kind: String, folder: String ->
-      withContext(Dispatchers.IO) {
+    AsyncFunction("publish") { src: String, name: String, mime: String, kind: String, folder: String, promise: Promise ->
+      background(promise) {
         val resolver = ctx.contentResolver
         val video = kind == "video"
         val collection = if (video) MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
@@ -163,8 +182,8 @@ class PullrEngineModule : Module() {
         val uri = resolver.insert(collection, values) ?: throw CodedException("PUBLISH_FAILED", "MediaStore insert failed", null)
         val file = File(src)
         try {
-          resolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out, 1 shl 20) } }
-            ?: throw CodedException("PUBLISH_FAILED", "cannot open output stream", null)
+          val out = resolver.openOutputStream(uri) ?: throw CodedException("PUBLISH_FAILED", "cannot open output stream", null)
+          out.use { o -> file.inputStream().use { it.copyTo(o, 1 shl 20) } }
           resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
         } catch (e: Exception) {
           resolver.delete(uri, null, null)

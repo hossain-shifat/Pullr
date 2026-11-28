@@ -2,7 +2,6 @@ import React, { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { ShareIntentProvider } from 'expo-share-intent';
 import { useFonts, Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } from '@expo-google-fonts/inter';
 import { AppProvider, useApp } from '../src/state/AppContext';
 import { ThemeProvider, useTheme } from '../src/theme/ThemeProvider';
@@ -29,12 +28,10 @@ export default function RootLayout() {
   useEffect(() => { if (loaded) SplashScreen.hideAsync().catch(() => {}); }, [loaded]);
   if (!loaded) return null;
   return (
-    <ShareIntentProvider>
-      <SafeAreaProvider>
-        <AppProvider>
-          <Themed />
-        </AppProvider>
-      </SafeAreaProvider>
-    </ShareIntentProvider>
+    <SafeAreaProvider>
+      <AppProvider>
+        <Themed />
+      </AppProvider>
+    </SafeAreaProvider>
   );
 }

@@ -7,46 +7,46 @@ Pullr is a **standalone Android app**. Nothing runs on a PC or server. yt-dlp, P
 ---
 ## WINDOWS — all commands in one place (PowerShell)
 
+The project targets **Expo SDK 58** (React Native 0.88). `package.json` only lists `expo` itself; the Expo packages are installed by one `npx expo install` command so every version matches SDK 58.
+
 ```powershell
 # ===== 1. INSTALL TOOLS (once; reopen PowerShell afterwards) =====
 winget install OpenJS.NodeJS.LTS
 winget install Git.Git
 npm install -g eas-cli
+eas login
 
-# ===== 2. ONE-TIME ACCOUNT =====
-eas login                      # free account at https://expo.dev/signup
-
-# ===== 3. PROJECT (always run from the project ROOT) =====
+# ===== 2. CLEAN INSTALL (every time you replace the project files) =====
 cd E:\Projects\pullr
+Remove-Item -Recurse -Force node_modules, package-lock.json, .expo -ErrorAction SilentlyContinue
 npm install
-npx expo install --fix         # aligns package versions with the Expo SDK
-npx expo-doctor                # fix anything it reports
 
-# ===== 4. GIT + EAS PROJECT (once) =====
+# ===== 3. INSTALL EXPO PACKAGES AT SDK 58 VERSIONS (one command) =====
+npx expo install expo-router react react-native react-native-screens react-native-safe-area-context expo-status-bar expo-font expo-splash-screen expo-constants expo-linking expo-clipboard expo-notifications expo-video expo-sqlite expo-file-system expo-sharing expo-intent-launcher expo-build-properties expo-modules-core @react-native-async-storage/async-storage @expo/vector-icons babel-preset-expo
+npx expo install --fix
+npx expo-doctor@latest          # fix anything it reports, or send it to me
+
+# ===== 4. TEST THE JS BUNDLE LOCALLY (same step EAS runs) =====
+npx expo export --platform android
+
+# ===== 5. GIT + EAS (first time only) =====
 git init
+eas init                        # personal account; keep the projectId it writes into app.json
 git add .
-git commit -m "Initial commit"
-eas init                       # choose your personal account, create project
-eas build:configure            # Android
+git commit -m "Pullr SDK 58"
 
-# ===== 5. BUILD THE APK (cloud build, no Android Studio) =====
-eas build -p android --profile preview
-#   - Generate a new Android Keystore?  -> Y (first time)
-#   - open the link it prints on your phone, download the APK, install it
-#   - uninstall any older "development" Pullr build first
-
-# ===== 6. TESTS ON YOUR PC (optional; needs ffmpeg on PATH and Node 22+) =====
-winget install Gyan.FFmpeg
-npm test
+# ===== 6. BUILD THE APK (cloud) =====
+eas build -p android --profile preview --clear-cache
+#   Generate a new Android Keystore? -> Y (first time only)
+#   open the link on your phone, download + install the APK
+#   uninstall any older Pullr build first
 ```
 
-That's the whole setup. There is nothing to start on your PC; the APK works by itself.
+**Keep your EAS link:** if you overwrite `app.json`, copy back the `extra.eas.projectId` (and `owner`) block your old file had, or re-run `eas init`.
 
-Local build instead of EAS (optional, needs Android Studio + JDK 17):
-```powershell
-npx expo prebuild --platform android
-npx expo run:android
-```
+**Expo Go (SDK 58) is only a UI preview.** `npm start` + scanning the QR in Expo Go shows the screens, but the download engine and share-sheet need the native APK, so Home will say "Download engine not ready". Use the APK for real work.
+
+Optional tests on your PC (Node 22+ and ffmpeg on PATH): `winget install Gyan.FFmpeg` then `npm test`.
 
 ---
 ## First launch
@@ -69,8 +69,10 @@ Change the folder name in Settings → Download location. (Android only allows t
 | Problem | Fix |
 |---|---|
 | "Download engine not ready" | You are in Expo Go or an old APK. Install the APK from step 5. |
-| Pullr missing from Share menu | Install the built APK (not Expo Go). |
+| Pullr missing from Share menu | Install the built APK (not Expo Go). Share receiving uses Expo's official `expo-sharing` (experimental in SDK 58). |
 | EAS says `expo` is not installed | You ran it in the wrong folder. Use the project root. |
+| Blue screen "Project is incompatible with this version of Expo Go" | Project SDK must match Expo Go's. This project is SDK 58: run the clean install + `npx expo install` steps above. |
+| `Unable to resolve "react-native/asset-registry"` | Mixed SDK packages. Run the clean install + `npx expo install` steps above. |
 | Package version warnings | `npx expo install --fix` |
 | YouTube link fails / few formats | Update yt-dlp; try the advanced argument above. See MEMORY_CONTEXT.md "Known limitations". |
 | `Cannot find module 'babel-preset-expo'` or npm says "up to date" after replacing code | Stale install. Run: `Remove-Item -Recurse -Force node_modules, package-lock.json, .expo -ErrorAction SilentlyContinue; npm install; npx expo install --fix` |

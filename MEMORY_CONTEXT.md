@@ -3,9 +3,9 @@
 > **Rule:** update this file on EVERY build. Add an entry at the top of "Build log" and refresh "Feature map" / "Known limitations" if anything changed.
 
 ## Current state
-- **Standalone Android app** (React Native + Expo SDK 54, expo-router). **No server, no Express, no remote DB.** The previous server-based design was removed completely in v2.0.0.
+- **Standalone Android app** (React Native + Expo **SDK 58** (RN 0.88), expo-router). **No server, no Express, no remote DB.** The previous server-based design was removed completely in v2.0.0.
 - Design source of truth: `Pullr___Video___Audio_Downloader_UI-png.zip` (11 PNG screens). Tokens: `src/theme/tokens.js`.
-- **Latest build:** v2.0.0 (build 4).
+- **Latest build:** v2.1.0 (build 9).
 - **Verification status:** engine logic tested in Node with real FFmpeg + real SQLite (fake yt-dlp/MediaStore). **The Kotlin native module and the APK have NOT been compiled or run** (no Android SDK/network in the build sandbox). Expect first-build fixes. Not yet compared pixel-by-pixel with the designs.
 
 ## Architecture
@@ -36,7 +36,7 @@ Internet is used only to talk to the media platforms themselves (yt-dlp) and to 
 
 ## Feature map
 1. **URL input:** paste/type/clear/Analyze; "Add links" modal (multi-line, detected list, Analyze N; extras queued and auto-advance).
-2. **Share sheet:** `expo-share-intent` (`text/*` filter). Shared text → extract URLs → prefer known platform → auto analyze; extras queued; invalid → toast. Cold start + running + repeated shares handled via provider reset.
+2. **Share sheet:** official `expo-sharing` receiver (`useIncomingShare`, plugin `android.enabled`, `text/plain`; marked experimental by Expo in SDK 58). `+native-intent.js` sends the `expo-sharing` deep link to Home. Shared text → extract URLs → prefer known platform → auto analyze; extras queued; invalid → toast; payloads cleared after handling.
 3. **Clipboard:** checked on app open/foreground only; known-platform URLs; banner Analyze/Dismiss; same URL never repeated; toggle in Settings; denied permission ignored.
 4. **Extraction:** native `extract` (`yt-dlp --dump-single-json`), 10-min cache; platform from extractor key; live/too-long rejected; errors mapped to friendly codes (`src/engine/lib/errors.js`).
 5. **Formats:** audio options (deduped, ≤6, first = Best available) + one video option per real height (H.264→MP4 when m4a audio exists, else MKV; MKV preference forces MKV). Sizes only from extractor, else "Size unavailable". `parts` = per-stream sizes for progress.
@@ -69,6 +69,7 @@ Internet is used only to talk to the media platforms themselves (yt-dlp) and to 
 - **Bundled Python version vs newest yt-dlp:** the README says Python 3.8; recent yt-dlp may need newer Python. If "Update yt-dlp" breaks extraction, pin an older channel or newer library version (`-PyoutubedlAndroid=x.y.z`).
 - No ffprobe binary: verification uses FFmpeg output parsing.
 - MKV chapters use FFmpeg's Matroska muxer (MKVToolNix is not available on Android).
+- `expo-sharing` incoming-share is marked experimental by Expo in SDK 58; behaviour on real devices unverified.
 - Android 9 and older unsupported (minSdk 29 for MediaStore). Google Play distribution not possible (policy).
 - Custom save folders outside Movies/Music (SAF folder picker) were dropped in v2.0.0 in favour of MediaStore.
 - Optional JSON sidecar backup of chapters not implemented (chapters live in SQLite + embedded in the file).
@@ -80,6 +81,13 @@ Internet is used only to talk to the media platforms themselves (yt-dlp) and to 
 - NOT done: compile Kotlin, APK build, device run, UI pixel compare, real yt-dlp downloads.
 
 ## Build log
+### v2.1.0 — build 9 (SDK 58 + real Kotlin error)
+- REAL Kotlin error (first time the `e:` lines were visible): `Unresolved reference 'Coroutine'` (+ cascaded `withContext` errors). Fixed by removing the `Coroutine {}` helper and using the documented Expo `AsyncFunction { args..., promise: Promise -> }` with a module `CoroutineScope(Dispatchers.IO)`.
+- Project was SDK 54 while the user's Expo Go and latest SDK are **58**; user ran `npm install expo@^58` on top of SDK 54 pins -> mixed versions -> blue screen in Expo Go and `Unable to resolve "react-native/asset-registry"`. Fix: package.json now lists only `expo ^58` (+font+babel core); all Expo packages are installed with one `npx expo install ...` (official path: `npx expo install expo@^58.0.0 --fix`).
+- SDK 58 changes handled: R8 now ON for release by default -> set `enableMinifyInReleaseBuilds:false` (reflection/Jackson in yt-dlp lib); `expo-file-system/legacy` still available; splash via `expo-splash-screen` plugin; removed `newArchEnabled`; third-party `expo-share-intent` (compat with SDK 58 unknown) replaced by official `expo-sharing`; `expo-dev-client` stays removed.
+- `eas.json`: `cli.appVersionSource = remote`.
+- Verified: syntax, imports, `npm test` (real ffmpeg + SQLite). NOT verified: Kotlin compile, device run, `expo-sharing` incoming-share behaviour on a device.
+
 ### v2.0.4 — build 8 (full pre-flight review instead of fixing one error at a time)
 - Verified against sources: library call shape `execute(request, processId, callback: (Float, Long, String))` (current sample app) and Expo `AsyncFunction(..) Coroutine {}` syntax (Expo docs). README Java snippet for the library is outdated (2-arg callback).
 - `update` now uses reflection for `UpdateChannel` (no compile-time dependency on its type layout).

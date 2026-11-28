@@ -1,4 +1,4 @@
-import { requireNativeModule } from 'expo-modules-core';
+import { requireNativeModule } from 'expo';
 
 // Null when the build does not contain the native module (Expo Go, web, old APK).
 let native = null;

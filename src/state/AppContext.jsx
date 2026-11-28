@@ -4,7 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Clipboard from 'expo-clipboard';
 import * as Notifications from 'expo-notifications';
 import { useRouter } from 'expo-router';
-import { useShareIntentContext } from 'expo-share-intent';
+import { useIncomingShare } from 'expo-sharing';
 import { engine } from '../engine';
 import { extractUrls, classifyUrl, pickBestUrl } from '../lib/urls';
 
@@ -191,19 +191,23 @@ export function AppProvider({ children }) {
     router.push('/');
   }, [analyze, router]);
 
-  // ---------- Android share sheet ----------
-  const { hasShareIntent, shareIntent, resetShareIntent } = useShareIntentContext();
+  // ---------- Android share sheet (official expo-sharing receiver) ----------
+  const { sharedPayloads, clearSharedPayloads } = useIncomingShare();
   useEffect(() => {
-    if (!hasShareIntent || !ready) return;
-    const text = [shareIntent?.webUrl, shareIntent?.text].filter(Boolean).join('\n');
+    if (!ready || !sharedPayloads || !sharedPayloads.length) return;
+    const text = sharedPayloads
+      .filter((p) => !p.shareType || p.shareType === 'text' || p.shareType === 'url')
+      .map((p) => p.value)
+      .filter(Boolean)
+      .join('\n');
+    clearSharedPayloads();
     const urls = extractUrls(text).map(classifyUrl).filter((c) => c.status !== 'invalid');
-    resetShareIntent();
     if (!urls.length) { showToast('No video link found in the shared content', 'error'); return; }
     const best = urls.find((u) => u.status === 'known') || urls[0];
     const rest = urls.filter((u) => u.url !== best.url).map((u) => u.url);
     router.replace('/');
     analyze(best.url, { source: 'share', queue: rest });
-  }, [hasShareIntent, shareIntent, ready, resetShareIntent, analyze, router, showToast]);
+  }, [sharedPayloads, ready, clearSharedPayloads, analyze, router, showToast]);
 
   // ---------- clipboard detection (on foreground only; no polling) ----------
   const checkClipboard = useCallback(async () => {
