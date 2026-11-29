@@ -1,12 +1,11 @@
 import React from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Pressable, View } from 'react-native';
 import { useTheme } from '../theme/ThemeProvider';
 import { sizes, type } from '../theme/tokens';
 import { useApp } from '../state/AppContext';
 import { fmtOpt } from '../lib/format';
 import { Feather } from '@expo/vector-icons';
-import { T, Chip, ChaptersBadge, Button, IconButton, Radio, Thumb } from './Ui';
+import { T, Chip, ChaptersBadge, Button, IconButton, Radio, Thumb, Sheet } from './Ui';
 
 /** Option row: 64px min, radius 6, constant 1.5px border (no layout shift on select). Audio selection uses magenta. */
 export function OptionRow({ option, selected, onPress, thumbnail }) {
@@ -65,8 +64,6 @@ export function SelectionSummary({ option, chapterCount }) {
 
 export function QualitySheet({ visible, onClose }) {
   const { colors } = useTheme();
-  const insets = useSafeAreaInsets();
-  const { height: winH } = useWindowDimensions();
   const { media, selectedId, setSelectedId, selectedOption, startDownload, creating } = useApp();
   const data = media.data;
   if (!data) return null;
@@ -74,29 +71,15 @@ export function QualitySheet({ visible, onClose }) {
   const decorate = (o) => ({ ...o, chapterCount: cc });
   const thumb = data.thumbnail;
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <View style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end', alignItems: 'center' }}>
-        <Pressable accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={{ width: '100%', maxWidth: 560, height: Math.min(sizes.sheetH + insets.bottom, winH * 0.88), backgroundColor: colors.base100, borderTopLeftRadius: sizes.radiusSheet, borderTopRightRadius: sizes.radiusSheet, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' }}>
-          <View style={{ height: sizes.sheetHeader, borderBottomWidth: 1, borderBottomColor: colors.line, justifyContent: 'center' }}>
-            <View style={{ position: 'absolute', top: 8, alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.line }} />
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 20, paddingRight: 8, paddingTop: 10 }}>
-              <T size={type.sheet} weight="semibold">Choose quality</T>
-              <IconButton name="x" label="Close" onPress={onClose} />
-            </View>
-          </View>
-          <ScrollView style={{ flex: 1 }} nestedScrollEnabled contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 8 }}>
-            {data.options.audio.length ? <><SectionLabel>AUDIO</SectionLabel>
-              {data.options.audio.map((o) => <OptionRow key={o.id} thumbnail={thumb} option={decorate(o)} selected={selectedId === o.id} onPress={() => setSelectedId(o.id)} />)}</> : null}
-            {data.options.video.length ? <><SectionLabel>VIDEO</SectionLabel>
-              {[...data.options.video].sort((a, b) => a.height - b.height).map((o) => <OptionRow key={o.id} thumbnail={thumb} option={decorate(o)} selected={selectedId === o.id} onPress={() => setSelectedId(o.id)} />)}</> : null}
-          </ScrollView>
-          <View style={{ borderTopWidth: 1, borderTopColor: colors.line, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12 + insets.bottom, gap: 12, backgroundColor: colors.base100 }}>
-            <SelectionSummary option={selectedOption} chapterCount={cc} />
-            <Button label="Download" icon="download" disabled={!selectedOption} loading={creating} height={sizes.sheetFooterBtn} onPress={async () => { const ok = await startDownload(); if (ok) onClose(); }} />
-          </View>
-        </View>
-      </View>
-    </Modal>
+    <Sheet visible={visible} onClose={onClose} title="Download video as" subtitle={data.title}
+      footer={<View style={{ flex: 1, gap: 10 }}>
+        <SelectionSummary option={selectedOption} chapterCount={cc} />
+        <Button label="Download" icon="download" disabled={!selectedOption} loading={creating} height={sizes.sheetFooterBtn} onPress={async () => { const ok = await startDownload(); if (ok) onClose(); }} />
+      </View>}>
+      {data.options.audio.length ? <><SectionLabel>MUSIC</SectionLabel>
+        {data.options.audio.map((o) => <OptionRow key={o.id} thumbnail={thumb} option={decorate(o)} selected={selectedId === o.id} onPress={() => setSelectedId(o.id)} />)}</> : null}
+      {data.options.video.length ? <><SectionLabel>VIDEO</SectionLabel>
+        {[...data.options.video].sort((a, b) => a.height - b.height).map((o) => <OptionRow key={o.id} thumbnail={thumb} option={decorate(o)} selected={selectedId === o.id} onPress={() => setSelectedId(o.id)} />)}</> : null}
+    </Sheet>
   );
 }

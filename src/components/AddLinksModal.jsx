@@ -27,11 +27,11 @@ export function AddLinksModal({ visible, onClose }) {
   const go = () => { analyzeLinks(usable.map((u) => u.url)); close(); };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={close} statusBarTranslucent>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: 'center', padding: 16 }}>
-        <View style={{ alignSelf: 'center', width: '100%', maxWidth: 520, maxHeight: '92%', backgroundColor: colors.base200, borderWidth: 1, borderColor: colors.line, borderRadius: sizes.radiusSheet, padding: 20 }}>
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={close} statusBarTranslucent>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' }}>
+        <View style={{ alignSelf: 'center', width: '100%', maxWidth: 520, maxHeight: '92%', backgroundColor: colors.base200, borderWidth: 1, borderBottomWidth: 0, borderColor: colors.line, borderTopLeftRadius: sizes.radiusSheet, borderTopRightRadius: sizes.radiusSheet, padding: 20, paddingBottom: 28 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <T size={type.sheet + 2} weight="semibold">Add links</T>
+            <T size={type.sheet + 4} weight="display">Add several links</T>
             <IconButton name="x" label="Close" onPress={close} />
           </View>
           <T size={type.body} color={colors.muted} style={{ marginTop: 4, marginBottom: 16 }}>Paste one or more video links, one per line.</T>
@@ -50,8 +50,8 @@ export function AddLinksModal({ visible, onClose }) {
               {detected.map((d, i) => (
                 <View key={d.url + i}>
                   <View style={{ height: 52, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                    <View style={{ width: 36, height: 36, borderRadius: sizes.radiusButton, backgroundColor: colors.base300, alignItems: 'center', justifyContent: 'center' }}>
-                      <Feather name="play" size={14} color={d.platform === 'YouTube' ? colors.error : d.status === 'invalid' ? colors.muted : colors.primary} />
+                    <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: colors.base300, alignItems: 'center', justifyContent: 'center' }}>
+                      <T size={12} weight="bold" color={d.status === 'invalid' ? colors.muted : colors.primary}>{i + 1}</T>
                     </View>
                     <T size={15} numberOfLines={1} style={{ flex: 1 }}>{d.display || d.url}</T>
                     {d.status === 'invalid' ? <T size={type.body} weight="semibold" color={colors.error}>Unsupported</T>
@@ -65,7 +65,7 @@ export function AddLinksModal({ visible, onClose }) {
           ) : null}
           <View style={{ flexDirection: 'row', gap: 12, marginTop: 20 }}>
             <Button label="Cancel" variant="secondary" height={48} flex={1} onPress={close} />
-            <Button label={usable.length ? `Analyze ${usable.length} link${usable.length > 1 ? 's' : ''}` : 'Analyze'} height={48} flex={1.6} disabled={!usable.length} onPress={go} />
+            <Button label={usable.length ? `${usable.length} link${usable.length > 1 ? 's' : ''} ready · Analyze` : 'Analyze'} height={48} flex={1.6} disabled={!usable.length} onPress={go} />
           </View>
         </View>
       </KeyboardAvoidingView>

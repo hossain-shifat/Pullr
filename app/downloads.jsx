@@ -8,7 +8,8 @@ import { sizes, type } from '../src/theme/tokens';
 import { useLayout } from '../src/hooks/useLayout';
 import { useApp } from '../src/state/AppContext';
 import { useUi } from '../src/components/Shell';
-import { T, IconButton, EmptyDashed, Button, Chip } from '../src/components/Ui';
+import { T, IconButton, EmptyDashed, Button, Chip, ProgressBar, SquareBtn, Sheet } from '../src/components/Ui';
+import { fmtBytes } from '../src/lib/format';
 import { ActiveCard, DoneCard } from '../src/components/DownloadCards';
 import { MenuSheet } from '../src/components/MenuSheet';
 import { PlayerModal } from '../src/components/PlayerModal';
@@ -24,7 +25,7 @@ function SectionHeader({ title, count, action, onAction }) {
   return (
     <View style={{ height: sizes.sectionH, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, marginTop: 8 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        <T size={type.section + 2} weight="semibold">{title}</T>
+        <T size={type.section + 2} weight="display">{title}</T>
         <View style={{ minWidth: 30, height: 28, borderRadius: sizes.radiusChip, backgroundColor: colors.base300, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 }}><T size={type.body} weight="bold">{count}</T></View>
       </View>
       {action ? <Pressable onPress={onAction} hitSlop={8} accessibilityRole="button"><T size={15} weight="semibold" color={colors.primary}>{action}</T></Pressable> : null}
@@ -53,18 +54,27 @@ function RenameModal({ job, onClose, onSave }) {
   const [v, setV] = useState(job?.title || '');
   if (!job) return null;
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <View style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: 'center', padding: 16 }}>
-        <View style={{ alignSelf: 'center', width: '100%', maxWidth: 480, backgroundColor: colors.base200, borderRadius: sizes.radiusSheet, borderWidth: 1, borderColor: colors.line, padding: 20, gap: 14 }}>
-          <T size={type.sheet + 2} weight="semibold">Rename</T>
-          <TextInput value={v} onChangeText={setV} autoFocus selectTextOnFocus style={{ height: 48, borderRadius: sizes.radiusButton, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.base100, paddingHorizontal: 14, color: colors.text, fontFamily: type.family.regular, fontSize: 16 }} />
-          <View style={{ flexDirection: 'row', gap: 12 }}>
-            <Button label="Cancel" variant="secondary" flex={1} onPress={onClose} />
-            <Button label="Save" flex={1} disabled={!v.trim()} onPress={() => { onSave(v.trim()); onClose(); }} />
-          </View>
-        </View>
+    <Sheet visible onClose={onClose} title="Rename" subtitle="Changes the name shown here and the saved file name."
+      footer={<><Button label="Cancel" variant="secondary" flex={1} onPress={onClose} /><Button label="Save" flex={1} disabled={!v.trim()} onPress={() => { onSave(v.trim()); onClose(); }} /></>}>
+      <TextInput value={v} onChangeText={setV} autoFocus selectTextOnFocus style={{ height: 52, marginTop: 8, borderRadius: sizes.radiusButton, borderWidth: 1.5, borderColor: colors.primary, backgroundColor: colors.base100, paddingHorizontal: 14, color: colors.text, fontFamily: type.family.regular, fontSize: 16 }} />
+    </Sheet>
+  );
+}
+
+function StorageSummary() {
+  const { colors } = useTheme();
+  const { health, downloads } = useApp();
+  const st = health?.storage;
+  const used = downloads.completed.reduce((a, j) => a + (j.fileSize || 0), 0);
+  return (
+    <View style={{ marginHorizontal: 16, marginBottom: 8, padding: 16, gap: 10, borderRadius: sizes.radiusCard, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.base200 }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+        <T size={type.section + 4} weight="display">{fmtBytes(used)}</T>
+        <T size={type.body} color={colors.muted}>{st?.free != null ? `${fmtBytes(st.free)} free` : ''}</T>
       </View>
-    </Modal>
+      <ProgressBar value={st?.total ? Math.max(2, (used / st.total) * 100) : 0} />
+      <T size={type.meta} color={colors.muted}>{`${downloads.completed.length} downloaded file${downloads.completed.length === 1 ? '' : 's'} by Pullr`}</T>
+    </View>
   );
 }
 
@@ -81,6 +91,7 @@ export default function Downloads() {
   const [date, setDate] = useState('all');
   const [sort, setSort] = useState('newest');
   const [seeAll, setSeeAll] = useState(false);
+  const [tab, setTab] = useState('list');
   const [menu, setMenu] = useState(null);
   const [rename, setRename] = useState(null);
   const [player, setPlayer] = useState(null);
@@ -162,13 +173,22 @@ export default function Downloads() {
     <View style={{ flex: 1, backgroundColor: colors.base100 }}>
       {layout.phone ? (
         <View style={{ paddingTop: insets.top + 4, paddingHorizontal: 16, height: 56 + insets.top, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <T size={type.page} weight="bold">Downloads</T>
+          <T size={type.page} weight="display">Downloads</T>
           <View style={{ flexDirection: 'row' }}>
             <IconButton name="link" label="Add links" onPress={openAddLinks} />
             <IconButton name="search" label="Search" onPress={() => setSearchOpen((s) => !s)} />
           </View>
         </View>
       ) : null}
+      <StorageSummary />
+      <View style={{ paddingHorizontal: 16, paddingBottom: 8 }}>
+        <View style={{ flexDirection: 'row', padding: 4, gap: 4, borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.base200 }}>
+          {[['all', 'All'], ['video', 'Video'], ['audio', 'Audio'], ['active', `Downloading${active.length ? ' ' + active.length : ''}`]].map(([k, l]) => { const on = (k === 'active' ? tab === 'active' : tab !== 'active' && type_ === k); return (
+            <Pressable key={k} accessibilityRole="button" onPress={() => { if (k === 'active') setTab('active'); else { setTab('list'); setType(k); } }} style={{ flex: 1, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? colors.primary : 'transparent' }}>
+              <T size={type.meta + 1} weight="bold" color={on ? colors.primaryContent : colors.muted} numberOfLines={1}>{l}</T>
+            </Pressable>); })}
+        </View>
+      </View>
       {(searchOpen || !layout.phone) ? (
         <View style={{ paddingHorizontal: 16, paddingBottom: 8, gap: 8, paddingTop: layout.phone ? 0 : 12 }}>
           {layout.phone ? (
@@ -178,14 +198,13 @@ export default function Downloads() {
               {query ? <IconButton name="x" size={18} label="Clear search" onPress={() => setQuery('')} style={{ width: 32, height: 32 }} /> : null}
             </View>
           ) : null}
-          <FilterRow label="TYPE" options={TYPES} value={type_} onChange={setType} />
           <FilterRow label="FORMAT" options={formats.map((f) => [f, f === 'all' ? 'All' : f])} value={fmt} onChange={setFmt} />
           <FilterRow label="DATE" options={DATES} value={date} onChange={setDate} />
           <FilterRow label="SORT" options={SORTS} value={sort} onChange={setSort} />
         </View>
       ) : null}
       <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
-        {twoCol ? <View style={{ flexDirection: 'row', gap: 16, paddingHorizontal: 16 }}><View style={{ flex: 1 }}>{ActiveList}</View><View style={{ flex: 1 }}>{DoneList}</View></View> : <>{ActiveList}{DoneList}</>}
+        {twoCol ? <View style={{ flexDirection: 'row', gap: 16, paddingHorizontal: 16 }}><View style={{ flex: 1 }}>{ActiveList}</View><View style={{ flex: 1 }}>{DoneList}</View></View> : tab === 'active' ? ActiveList : <>{active.length && type_ === 'all' ? ActiveList : null}{DoneList}</>}
       </ScrollView>
       <MenuSheet visible={!!menu} title={menu?.title} items={menu?.items || []} onClose={() => setMenu(null)} />
       <RenameModal key={rename?.id || 'none'} job={rename} onClose={() => setRename(null)} onSave={(t) => jobAction('rename', rename.id, t)} />

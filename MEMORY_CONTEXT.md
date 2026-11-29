@@ -188,3 +188,11 @@ Internet is used only to talk to the media platforms themselves (yt-dlp) and to 
 - Tests: `tests/run.mjs` (real FFmpeg + SQLite). Docs rewritten: `SETUP_GUIDE.md`, `NOTICE.md`, this file.
 ### v1.1.1 / v1.1.0 / v1.0.0 (superseded)
 - Server-based design with Express + SQLite + yt-dlp on a PC. Replaced entirely by v2.0.0.
+
+## v2.6.0 (build 22) – UI redesign only
+- Graphite Emerald design: Space Grotesk display font (`T weight="display"`), radii 12/18/24, floating pill BottomNav, new Glyph/LogoTile (View-drawn), new icon assets (icon, adaptive fg/bg/mono, splash, notification + ic_stat_pullr).
+- Ui.jsx new primitives: Glyph, LogoTile, SquareBtn, ScreenHeader, Sheet, Segmented, Section, ListRow, OptionPick, Toggle.
+- Home phone: paste card + platform chips + tiles + Downloading list; analyzing stepper; error with "Things to try"; FoundPhone = chapters step BEFORE quality (comment picker when no description chapters), Continue opens QualitySheet ("Download video as", Music/Video).
+- Downloads: storage summary, All/Video/Audio/Downloading tabs, sheet menus/rename. Details: SquareBtn header, play circle.
+- Settings: picker sheets; new routes about, licenses, license/[id], legal, privacy (data in src/lib/licenses.js).
+- Engine/merge/download code untouched.

@@ -9,18 +9,25 @@ import { useApp } from '../src/state/AppContext';
 import { engine } from '../src/engine';
 import * as IntentLauncher from 'expo-intent-launcher';
 import { Feather } from '@expo/vector-icons';
-import { T, Button, Card, Divider, ProgressBar } from '../src/components/Ui';
+import { useRouter } from 'expo-router';
+import { T, Button, Card, Divider, ProgressBar, Sheet, Segmented, Section, ListRow, OptionPick, Toggle, LogoTile } from '../src/components/Ui';
 import { fmtBytes } from '../src/lib/format';
 import { APP_VERSION } from '../src/version';
 import { pickSaveFolder } from '../src/lib/saveLocation';
 
-function Group({ title, children }) {
-  const { colors } = useTheme();
+function Group({ title, children }) { return <Section title={title}>{children}</Section>; }
+
+/** Row whose value opens a picker sheet. */
+function PickRow({ title, hint, options, current, onPick, sheetTitle }) {
+  const [open, setOpen] = useState(false);
+  const label = options.find((o) => o.v === current)?.t ?? String(current ?? '');
   return (
-    <View style={{ gap: 8 }}>
-      <T size={type.label} weight="bold" color={colors.muted} style={{ letterSpacing: 1.1, paddingHorizontal: 4 }}>{title}</T>
-      <Card style={{ padding: 0, overflow: 'hidden' }}>{React.Children.toArray(children).filter(Boolean).map((c, i, a) => <View key={i}>{c}{i < a.length - 1 ? <Divider /> : null}</View>)}</Card>
-    </View>
+    <>
+      <ListRow title={title} hint={hint} value={label} onPress={() => setOpen(true)} />
+      <Sheet visible={open} onClose={() => setOpen(false)} title={sheetTitle || title}>
+        {options.map((o) => <OptionPick key={String(o.v)} title={o.t} hint={o.h} tag={o.tag} selected={current === o.v} onPress={() => { onPick(o.v); setOpen(false); }} />)}
+      </Sheet>
+    </>
   );
 }
 
@@ -67,20 +74,6 @@ function Small({ label, icon, onPress, variant = 'secondary', loading, flex, dis
   );
 }
 
-function Segmented({ options, value, onChange }) {
-  const { colors } = useTheme();
-  return (
-    <View style={{ flexDirection: 'row', borderWidth: 1, borderColor: colors.line, borderRadius: sizes.radiusButton, overflow: 'hidden' }}>
-      {options.map(([k, l], i) => (
-        <Pressable key={String(k)} onPress={() => onChange(k)} accessibilityRole="button"
-          style={{ flex: 1, height: 38, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: value === k ? colors.selectedBg : 'transparent', borderLeftWidth: i ? 1 : 0, borderLeftColor: colors.line }}>
-          <T size={type.body} weight="semibold" color={value === k ? colors.primary : colors.muted} numberOfLines={1}>{l}</T>
-        </Pressable>
-      ))}
-    </View>
-  );
-}
-
 function Field({ value, onSave, placeholder, secure, keyboardType }) {
   const { colors } = useTheme();
   const [v, setV] = useState(value || '');
@@ -92,15 +85,11 @@ function Field({ value, onSave, placeholder, secure, keyboardType }) {
   );
 }
 
-const Toggle = ({ value, onChange }) => {
-  const { colors } = useTheme();
-  return <Switch value={value} onValueChange={onChange} trackColor={{ true: colors.primary, false: colors.base300 }} thumbColor={colors.text} />;
-};
-
 export default function Settings() {
   const { colors } = useTheme();
   const layout = useLayout();
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const { prefs, setPrefs, engineSettings: s, updateEngineSettings, health, engineError, refreshHealth, showToast } = useApp();
   const [busy, setBusy] = useState(null);
   const [ffmpeg, setFfmpeg] = useState(null);
@@ -126,7 +115,7 @@ export default function Settings() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.base100 }}>
-      {layout.phone ? <View style={{ paddingTop: insets.top + 4, paddingHorizontal: 16, height: 56 + insets.top, justifyContent: 'center' }}><T size={type.page} weight="bold">Settings</T></View> : null}
+      {layout.phone ? <View style={{ paddingTop: insets.top + 4, paddingHorizontal: 16, height: 56 + insets.top, justifyContent: 'center' }}><T size={type.page} weight="display">Settings</T></View> : null}
       <ScrollView contentContainerStyle={{ padding: 16, gap: 20, maxWidth: 720, width: '100%', alignSelf: 'center', paddingBottom: 40 }}>
         {s ? (
           <Group title="SAVE LOCATION">
@@ -149,21 +138,21 @@ export default function Settings() {
 
         {s ? (
           <Group title="DOWNLOADS">
-            <StackRow label="Default video format"><Segmented value={s.defaultFormat} onChange={(v) => set({ defaultFormat: v })} options={[['mp4', 'MP4'], ['mkv', 'MKV']]} /></StackRow>
-            <StackRow label="Preferred video quality" hint="Used by Quick pick"><Segmented value={s.preferredVideoHeight} onChange={(v) => set({ preferredVideoHeight: v })} options={[[2160, '4K'], [1440, '1440p'], [1080, '1080p'], [720, '720p'], [480, '480p']]} /></StackRow>
-            <StackRow label="Preferred audio format"><Segmented value={s.preferredAudioFormat} onChange={(v) => set({ preferredAudioFormat: v })} options={[['best', 'Best'], ['m4a', 'M4A'], ['webm', 'WEBM']]} /></StackRow>
-            <StackRow label="Simultaneous downloads"><Segmented value={s.maxConcurrent} onChange={(v) => set({ maxConcurrent: v })} options={[1, 2, 3, 4].map((n) => [n, String(n)])} /></StackRow>
-            <StackRow label="File names"><Segmented value={s.filenameTemplate} onChange={(v) => set({ filenameTemplate: v })} options={[['title', 'Title'], ['title-quality', '+ quality'], ['title-id', '+ id']]} /></StackRow>
+            <PickRow title="Default video format" current={s.defaultFormat} onPick={(v) => set({ defaultFormat: v })} options={[{ v: 'mp4', t: 'MP4', h: 'Best compatibility', tag: 'Recommended' }, { v: 'mkv', t: 'MKV', h: 'Keeps every stream and chapter' }]} />
+            <PickRow title="Preferred quality" hint="Used by Quick pick" current={s.preferredVideoHeight} onPick={(v) => set({ preferredVideoHeight: v })} options={[{ v: 2160, t: '4K' }, { v: 1440, t: '1440p' }, { v: 1080, t: '1080p', tag: 'Recommended' }, { v: 720, t: '720p' }, { v: 480, t: '480p' }]} />
+            <PickRow title="Preferred audio format" current={s.preferredAudioFormat} onPick={(v) => set({ preferredAudioFormat: v })} options={[{ v: 'best', t: 'Best available' }, { v: 'm4a', t: 'M4A' }, { v: 'webm', t: 'WEBM' }]} />
+            <PickRow title="Simultaneous downloads" current={s.maxConcurrent} onPick={(v) => set({ maxConcurrent: v })} options={[1, 2, 3, 4].map((n) => ({ v: n, t: String(n), tag: n === 2 ? 'Recommended' : undefined }))} />
+            <PickRow title="Filename template" current={s.filenameTemplate} onPick={(v) => set({ filenameTemplate: v })} options={[{ v: 'title', t: 'Title', h: 'My video.mp4' }, { v: 'title-quality', t: 'Title + quality', h: 'My video 1080p.mp4' }, { v: 'title-id', t: 'Title + id', h: 'My video [abc123].mp4' }]} />
             <StackRow label="Bandwidth limit" hint="Per download, e.g. 2M or 500K. Empty means unlimited."><Field value={s.bandwidthLimit} onSave={(v) => set({ bandwidthLimit: v })} placeholder="Unlimited" /></StackRow>
-            <Row label="Auto-clean temp files" hint="Delete working files after completion"><Toggle value={s.autoCleanTemp} onChange={(v) => set({ autoCleanTemp: v })} /></Row>
+            <ListRow title="Auto-clean temp files" hint="Delete working files after completion" right={<Toggle value={s.autoCleanTemp} onChange={(v) => set({ autoCleanTemp: v })} />} />
           </Group>
         ) : null}
 
         <Group title="APP">
           <StackRow label="Theme"><Segmented value={prefs.theme} onChange={(theme) => setPrefs({ theme })} options={[['dark', 'Dark'], ['light', 'Light'], ['system', 'System']]} /></StackRow>
-          <Row label="Notifications" hint="Downloading, completed and failed"><Toggle value={prefs.notifications} onChange={(v) => setPrefs({ notifications: v })} /></Row>
-          <Row label="Clipboard link detection" hint="Checked when the app opens. Never auto-downloads."><Toggle value={prefs.clipboardDetect} onChange={(v) => setPrefs({ clipboardDetect: v })} /></Row>
-          <Row label="Battery optimization" hint="Set to Unrestricted so long downloads keep running"><Small label="Open" variant="secondary" onPress={battery} /></Row>
+          <ListRow title="Notifications" hint="Downloading, completed and failed" right={<Toggle value={prefs.notifications} onChange={(v) => setPrefs({ notifications: v })} />} />
+          <ListRow title="Clipboard link detection" hint="Checked when the app opens. Never auto-downloads." right={<Toggle value={prefs.clipboardDetect} onChange={(v) => setPrefs({ clipboardDetect: v })} />} />
+          <ListRow title="Battery optimization" hint="Set to Unrestricted so long downloads keep running" onPress={battery} />
         </Group>
 
         <Group title="ENGINE">
@@ -192,9 +181,10 @@ export default function Settings() {
         </Group>
 
         <Group title="ABOUT">
-          <Row label="Pullr" hint="Video and audio downloader"><T size={type.body} weight="semibold" color={colors.muted}>{`v${APP_VERSION}`}</T></Row>
-          <Row label="Use responsibly" hint="Only download content you are authorized to download. DRM is not circumvented." />
-          <Row label="Open-source components" hint="yt-dlp, FFmpeg, youtubedl-android (GPL-3.0). See NOTICE.md." />
+          <ListRow icon="info" title="About Pullr" value={`v${APP_VERSION}`} onPress={() => router.navigate('/about')} />
+          <ListRow icon="package" title="Open-source licenses" onPress={() => router.navigate('/licenses')} />
+          <ListRow icon="file-text" title="Legal notice" onPress={() => router.navigate('/legal')} />
+          <ListRow icon="shield" title="Privacy policy" onPress={() => router.navigate('/privacy')} />
         </Group>
       </ScrollView>
     </View>

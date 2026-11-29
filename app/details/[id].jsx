@@ -8,7 +8,7 @@ import { useTheme } from '../../src/theme/ThemeProvider';
 import { sizes, type } from '../../src/theme/tokens';
 import { engine } from '../../src/engine';
 import { useApp } from '../../src/state/AppContext';
-import { T, Chip, Thumb, Card, Button, IconButton, ProgressBar } from '../../src/components/Ui';
+import { T, Chip, Thumb, Card, Button, IconButton, ProgressBar, SquareBtn } from '../../src/components/Ui';
 import { fmtBytes, fmtDuration, fmtEta, fmtSpeed, STAGE_LABEL, fmtPair } from '../../src/lib/format';
 import { PlayerModal } from '../../src/components/PlayerModal';
 import { ChapterTimeline, ChaptersSheet } from '../../src/components/MediaCard';
@@ -21,7 +21,7 @@ function Section({ title, children, right }) {
   return (
     <View style={{ gap: 8 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4 }}>
-        <T size={type.label} weight="bold" color={colors.muted} style={{ letterSpacing: 1 }}>{title}</T>
+        <T size={type.label} weight="bold" color={colors.muted} style={{ letterSpacing: 1.2 }}>{String(title).toUpperCase()}</T>
         {right}
       </View>
       {children}
@@ -51,7 +51,7 @@ function Metric({ icon, label, value, border }) {
         <Feather name={icon} size={11} color={colors.muted} />
         <T size={10} weight="semibold" color={colors.muted} style={{ letterSpacing: 0.8 }}>{label}</T>
       </View>
-      <T size={type.body} weight="bold" numberOfLines={1} style={{ fontVariant: ['tabular-nums'] }}>{value}</T>
+      <T size={type.option} weight="display" numberOfLines={1} style={{ fontVariant: ['tabular-nums'] }}>{value}</T>
     </View>
   );
 }
@@ -93,9 +93,9 @@ export default function Details() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.base100 }}>
-      <View style={{ paddingTop: insets.top + 4, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, height: 56 + insets.top, borderBottomWidth: 1, borderBottomColor: colors.line }}>
-        <IconButton name="arrow-left" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/downloads'))} />
-        <T size={type.sheet} weight="semibold" style={{ flex: 1 }}>Download details</T>
+      <View style={{ paddingTop: insets.top + 10, paddingHorizontal: 16, paddingBottom: 10, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <SquareBtn name="chevron-left" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/downloads'))} />
+        <T size={type.page} weight="display" style={{ flex: 1 }}>Details</T>
       </View>
       {err ? <T color={colors.error} style={{ padding: 20 }}>{err}</T> : !job ? <T color={colors.muted} style={{ padding: 20 }}>Loading…</T> : (
         <ScrollView contentContainerStyle={{ padding: 16, gap: 20, maxWidth: 760, width: '100%', alignSelf: 'center', paddingBottom: 32 + insets.bottom }}>
@@ -106,10 +106,11 @@ export default function Details() {
                 <Chip tone="dark" label={job.container} style={{ height: 24, justifyContent: 'center' }} />
                 <Chip tone="dark" label={job.label} style={{ height: 24, justifyContent: 'center' }} />
               </View>
+              {done && job.hasFile ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center' }}><View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' }}><Feather name="play" size={24} color={colors.primaryContent} /></View></View> : null}
               {job.duration ? <View style={{ position: 'absolute', bottom: 8, right: 8 }}><Chip tone="dark" label={fmtDuration(job.duration)} style={{ height: 24, justifyContent: 'center' }} /></View> : null}
             </Thumb>
             <View style={{ padding: 16, gap: 6 }}>
-              <T size={type.sheet} weight="semibold" style={{ lineHeight: 24 }}>{job.title}</T>
+              <T size={type.sheet + 2} weight="display" style={{ lineHeight: 26 }}>{job.title}</T>
               <T size={type.body} color={colors.muted} numberOfLines={1}>{[job.channel, job.platform].filter(Boolean).join(' · ')}</T>
             </View>
           </Card>

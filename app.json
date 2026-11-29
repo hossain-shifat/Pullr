@@ -3,7 +3,7 @@
     "name": "Pullr",
     "slug": "pullr",
     "scheme": "pullr",
-    "version": "2.5.7",
+    "version": "2.6.0",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "icon": "./assets/icon.png",
@@ -11,7 +11,8 @@
       "package": "com.pullr.app",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#070A08"
+        "backgroundImage": "./assets/adaptive-background.png",
+        "monochromeImage": "./assets/adaptive-monochrome.png"
       },
       "permissions": [
         "POST_NOTIFICATIONS",
@@ -22,7 +23,13 @@
     "plugins": [
       "expo-router",
       "expo-video",
-      ["expo-notifications", {"icon": "./assets/notification-icon.png", "color": "#00C37A"}],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#00C37A"
+        }
+      ],
       "expo-sqlite",
       [
         "expo-splash-screen",

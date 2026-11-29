@@ -1,7 +1,14 @@
 // Single source of truth for the in-app version. Bump on EVERY code change (also app.json + package.json).
-export const APP_VERSION = '2.5.7';
-export const BUILD = 21;
+export const APP_VERSION = '2.6.0';
+export const BUILD = 22;
 export const RELEASE_NOTES = [
+  { version: '2.6.0', notes: [
+    'New design: Graphite Emerald look, Space Grotesk headings, floating bottom navigation.',
+    'New app icon and status-bar glyph.',
+    'Chapters step now comes before quality when the description has none (choose from comments).',
+    'Quality sheet: Music / Video groups. Settings with picker sheets; new About, licenses, legal and privacy pages.',
+    'UI only: download, merge and chapter code unchanged.',
+  ] },
   { version: '2.5.7', notes: [
     'Quality list: resolution shown once (no duplicate 256x144 line).',
     'Sizes: native size probe added; if no real size exists a "~" estimate is shown instead of n/a.',

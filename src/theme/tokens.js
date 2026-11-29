@@ -24,7 +24,7 @@ export const palettes = {
 
 // Sizes from the spec sheet ("Cards and sheet sizing").
 export const sizes = {
-  radiusChip: 4, radiusCard: 6, radiusButton: 8, radiusSheet: 12, radiusPanel: 8,
+  radiusChip: 8, radiusCard: 18, radiusButton: 12, radiusSheet: 24, radiusPanel: 12,
   downloadCardH: 96, cardMargin: 4, cardPad: 8, preview: 80, menuW: 44, cardGap: 12,
   sectionH: 44, optionH: 56, badgeW: 40, radio: 20, optionGap: 10, optionRowGap: 8,
   sheetH: 640, sheetHeader: 56, sheetFooterBtn: 48,
@@ -35,7 +35,7 @@ export const sizes = {
 
 export const type = {
   page: 22, sheet: 18, section: 16, option: 15, body: 14, meta: 12, label: 11,
-  family: { regular: 'Inter_400Regular', medium: 'Inter_500Medium', semibold: 'Inter_600SemiBold', bold: 'Inter_700Bold' },
+  family: { display: 'SpaceGrotesk_700Bold', displayMedium: 'SpaceGrotesk_600SemiBold', regular: 'Inter_400Regular', medium: 'Inter_500Medium', semibold: 'Inter_600SemiBold', bold: 'Inter_700Bold' },
 };
 
 export const BREAKPOINTS = { tablet: 600, desktop: 1024, railBelow: 1280 };

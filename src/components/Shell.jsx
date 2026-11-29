@@ -9,7 +9,7 @@ import { useTheme } from '../theme/ThemeProvider';
 import { sizes, type } from '../theme/tokens';
 import { useLayout } from '../hooks/useLayout';
 import { useApp } from '../state/AppContext';
-import { T, Toast, Button, ProgressBar } from './Ui';
+import { T, Toast, Button, ProgressBar, LogoTile } from './Ui';
 import { AddLinksModal } from './AddLinksModal';
 import { ClipboardBanner } from './ClipboardBanner';
 import { fmtBytes, fmtSpeed, STAGE_LABEL } from '../lib/format';
@@ -22,7 +22,8 @@ const NAV = [
   { key: 'downloads', label: 'Downloads', icon: 'download', path: '/downloads' },
   { key: 'settings', label: 'Settings', icon: 'sliders', path: '/settings' },
 ];
-const isActive = (pathname, item) => (item.path === '/' ? pathname === '/' : pathname.startsWith(item.path));
+const SETTINGS_PATHS = ['/settings', '/about', '/licenses', '/license', '/legal', '/privacy'];
+const isActive = (pathname, item) => (item.path === '/' ? pathname === '/' : item.key === 'settings' ? SETTINGS_PATHS.some((p) => pathname.startsWith(p)) : pathname.startsWith(item.path));
 
 export function CountBadge({ count, size = 20 }) {
   const { colors } = useTheme();
@@ -35,13 +36,10 @@ export function CountBadge({ count, size = 20 }) {
 }
 
 export function Logo({ size = 32, withText = true, textSize = 20 }) {
-  const { colors } = useTheme();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-      <View style={{ width: size, height: size, borderRadius: size * 0.22, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' }}>
-        <Feather name="download" size={size * 0.55} color={colors.primaryContent} />
-      </View>
-      {withText ? <T size={textSize} weight="bold">Pullr</T> : null}
+      <LogoTile size={size} />
+      {withText ? <T size={textSize} weight="display">Pullr</T> : null}
     </View>
   );
 }
@@ -76,21 +74,23 @@ function BottomNav() {
   const pathname = usePathname();
   const { activeCount } = useApp();
   return (
-    <View style={{ height: sizes.navH + insets.bottom, paddingBottom: insets.bottom, flexDirection: 'row', backgroundColor: colors.base200, borderTopWidth: 1, borderTopColor: colors.line }}>
-      {NAV.map((it) => {
-        const active = isActive(pathname, it);
-        const c = active ? colors.primary : colors.muted;
-        return (
-          <Pressable key={it.key} accessibilityRole="tab" accessibilityState={{ selected: active }} onPress={() => router.navigate(it.path)} style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4 }}>
-            {active ? <View style={{ position: 'absolute', top: 0, width: 24, height: 3, borderRadius: 2, backgroundColor: colors.primary }} /> : null}
-            <View>
-              <Feather name={it.icon} size={sizes.navIcon} color={c} />
-              {it.key === 'downloads' && activeCount ? <View style={{ position: 'absolute', top: -8, right: -14 }}><CountBadge count={activeCount} size={20} /></View> : null}
-            </View>
-            <T size={sizes.navLabel + 1} weight="semibold" color={c}>{it.label}</T>
-          </Pressable>
-        );
-      })}
+    <View pointerEvents="box-none" style={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 10, paddingTop: 6, backgroundColor: colors.base100 }}>
+      <View style={{ height: 64, flexDirection: 'row', alignItems: 'center', padding: 6, gap: 4, borderRadius: 32, backgroundColor: colors.base200, borderWidth: 1, borderColor: colors.line }}>
+        {NAV.map((it) => {
+          const active = isActive(pathname, it);
+          const c = active ? colors.primaryContent : colors.muted;
+          return (
+            <Pressable key={it.key} accessibilityRole="tab" accessibilityLabel={it.label} accessibilityState={{ selected: active }} onPress={() => router.navigate(it.path)}
+              style={{ flex: active ? 1.6 : 1, height: 52, borderRadius: 26, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: active ? colors.primary : 'transparent' }}>
+              <View>
+                <Feather name={it.icon} size={22} color={c} />
+                {it.key === 'downloads' && activeCount ? <View style={{ position: 'absolute', top: -8, right: -12 }}><CountBadge count={activeCount} size={18} /></View> : null}
+              </View>
+              {active ? <T size={sizes.navLabel + 2} weight="bold" color={c}>{it.label}</T> : null}
+            </Pressable>
+          );
+        })}
+      </View>
     </View>
   );
 }

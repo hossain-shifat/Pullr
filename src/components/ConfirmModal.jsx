@@ -21,7 +21,7 @@ export function ConfirmHost() {
             <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.base300 }}>
               <Feather name={c.icon || (c.danger ? 'trash-2' : 'help-circle')} size={20} color={tone} />
             </View>
-            <T size={type.option + 2} weight="bold">{c.title}</T>
+            <T size={type.option + 4} weight="display">{c.title}</T>
             {c.message ? <T size={type.body} color={colors.muted} style={{ lineHeight: 20 }}>{c.message}</T> : null}
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
               <Button label={c.cancelLabel || 'Cancel'} variant="secondary" flex={1} height={44} onPress={() => resolveConfirm(false)} />
