@@ -62,24 +62,53 @@ export function SelectionSummary({ option, chapterCount }) {
   );
 }
 
+function PickRowSimple({ icon, title, sub, size, selected, onPress, audio }) {
+  const { colors } = useTheme();
+  const accent = audio ? colors.audio : colors.primary;
+  return (
+    <Pressable accessibilityRole="radio" accessibilityState={{ selected }} onPress={onPress} style={({ pressed }) => ({ minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 14, opacity: pressed ? 0.8 : 1 })}>
+      <Feather name={icon} size={24} color={colors.muted} />
+      <View style={{ flex: 1 }}>
+        <T size={type.option + 2} weight="display" numberOfLines={1}>{title}</T>
+        {sub ? <T size={type.meta} color={colors.muted} numberOfLines={1}>{sub}</T> : null}
+      </View>
+      <T size={type.body} weight={selected ? 'bold' : 'regular'} color={selected ? colors.text : colors.muted}>{size || '…'}</T>
+      <View style={{ width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: selected ? accent : colors.line, backgroundColor: selected ? accent : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+        {selected ? <Feather name="check" size={18} color={colors.primaryContent} /> : null}
+      </View>
+    </Pressable>
+  );
+}
+
 export function QualitySheet({ visible, onClose }) {
   const { colors } = useTheme();
+  const [more, setMore] = React.useState(false);
   const { media, selectedId, setSelectedId, selectedOption, startDownload, creating } = useApp();
   const data = media.data;
   if (!data) return null;
-  const cc = data.chapters.count;
-  const decorate = (o) => ({ ...o, chapterCount: cc });
-  const thumb = data.thumbnail;
+  const aud = data.options.audio;
+  const vid = [...data.options.video].sort((a, b) => a.height - b.height);
+  const audSorted = [...aud].sort((a, b) => (a.size || a.bitrate || 0) - (b.size || b.bitrate || 0));
+  const quick = (list, all) => { const u = list.filter((o, i, a) => o && a.indexOf(o) === i); const sel = all.find((o) => o.id === selectedId); return sel && !u.includes(sel) ? [...u, sel] : u; };
+  const aQuick = aud.length > 1 ? quick([audSorted[0], audSorted[audSorted.length - 1]], aud) : aud;
+  const vQuick = vid.length > 1 ? quick([vid[0], vid[vid.length - 1]], vid) : vid;
+  const aShow = more ? audSorted : aQuick; const vShow = more ? vid : vQuick;
+  const aName = (o, i) => (more ? `${o.label} · ${o.container}` : i === 0 && aShow.length > 1 ? 'Fast' : 'Best quality');
+  const vName = (o, i) => (more ? `${o.label} · ${o.container}` : vid.length > 1 && o === vid[0] ? `Fast (${o.label})` : o === vid[vid.length - 1] ? `High quality (${o.label})` : o.label);
+  const sub = (o) => (o.kind === 'video' ? [o.resolution, o.codec, o.fps ? `${o.fps} FPS` : null].filter(Boolean).join(' · ') : [o.codec, o.bitrate ? `${o.bitrate} kbps` : null].filter(Boolean).join(' · '));
   return (
-    <Sheet visible={visible} onClose={onClose} title="Download video as" subtitle={data.title}
-      footer={<View style={{ flex: 1, gap: 10 }}>
-        <SelectionSummary option={selectedOption} chapterCount={cc} />
-        <Button label="Download" icon="download" disabled={!selectedOption} loading={creating} height={sizes.sheetFooterBtn} onPress={async () => { const ok = await startDownload(); if (ok) onClose(); }} />
-      </View>}>
-      {data.options.audio.length ? <><SectionLabel>MUSIC</SectionLabel>
-        {data.options.audio.map((o) => <OptionRow key={o.id} thumbnail={thumb} option={decorate(o)} selected={selectedId === o.id} onPress={() => setSelectedId(o.id)} />)}</> : null}
-      {data.options.video.length ? <><SectionLabel>VIDEO</SectionLabel>
-        {[...data.options.video].sort((a, b) => a.height - b.height).map((o) => <OptionRow key={o.id} thumbnail={thumb} option={decorate(o)} selected={selectedId === o.id} onPress={() => setSelectedId(o.id)} />)}</> : null}
+    <Sheet visible={visible} onClose={() => { setMore(false); onClose(); }} title="Download video as"
+      footer={<Button label="Download" flex={1} disabled={!selectedOption} loading={creating} height={sizes.sheetFooterBtn} onPress={async () => { const ok = await startDownload(); if (ok) { setMore(false); onClose(); } }} />}>
+      {aShow.length ? <T size={type.body} color={colors.muted} style={{ marginTop: 8 }}>Music</T> : null}
+      {aShow.map((o, i) => <PickRowSimple key={o.id} audio icon="music" title={aName(o, i)} sub={more ? sub(o) : null} size={fmtOpt(o)} selected={selectedId === o.id} onPress={() => setSelectedId(o.id)} />)}
+      {vShow.length ? <T size={type.body} color={colors.muted} style={{ marginTop: 12 }}>Video</T> : null}
+      {vShow.map((o, i) => <PickRowSimple key={o.id} icon="play-circle" title={vName(o, i)} sub={more ? sub(o) : null} size={fmtOpt(o)} selected={selectedId === o.id} onPress={() => setSelectedId(o.id)} />)}
+      {(aud.length > aQuick.length || vid.length > vQuick.length || more) ? (
+        <Pressable accessibilityRole="button" onPress={() => setMore((m) => !m)} style={{ marginTop: 8, minHeight: 56, borderTopWidth: 1, borderTopColor: colors.line, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <T size={type.option + 2} weight="display">More formats</T>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><T color={colors.muted}>{more ? 'Less' : 'All'}</T><Feather name={more ? 'chevron-up' : 'chevron-right'} size={18} color={colors.muted} /></View>
+        </Pressable>
+      ) : null}
     </Sheet>
   );
 }

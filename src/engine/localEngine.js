@@ -249,17 +249,18 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
       return null;
     };
     const probed = [];
+    // Analyze must stay fast: one short pass (parallel, 3.5 s overall). Whatever is not answered by then falls back to the "~" estimate.
     const probe = async (f) => {
-      const go = async () => (await attempt(f, true)) || (await attempt(f, false)) || (await attempt(f, true));
-      const n = await Promise.race([go(), new Promise((r) => setTimeout(() => r(null), 12000))]);
+      const n = (await attempt(f, true)) || (await attempt(f, false));
       if (n) probed.push({ f, n });
     };
-    await Promise.all(todo.map((f) => probe(f)));
+    await Promise.race([Promise.all(todo.map((f) => probe(f))), new Promise((r) => setTimeout(r, 3500))]);
+    const done = probed.slice(); // late answers after the deadline are ignored
     // Sanity: different formats never have the identical byte size, and a size must be plausible for the bitrate.
     // Otherwise the server answered with something that is not the media size: discard rather than show a wrong number.
-    const counts = new Map(); for (const { n } of probed) counts.set(n, (counts.get(n) || 0) + 1);
+    const counts = new Map(); for (const { n } of done) counts.set(n, (counts.get(n) || 0) + 1);
     const dur = Number(info.duration) || 0;
-    for (const { f, n } of probed) {
+    for (const { f, n } of done) {
       if (counts.get(n) > 1) continue;
       const kbps = Number(f.tbr) || (Number(f.vbr) || 0) + (Number(f.abr) || 0);
       if (kbps > 0 && dur > 0) { const guess = (kbps * 125) * dur; if (n < guess * 0.1 || n > guess * 5) continue; }

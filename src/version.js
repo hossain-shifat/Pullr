@@ -1,7 +1,12 @@
 // Single source of truth for the in-app version. Bump on EVERY code change (also app.json + package.json).
-export const APP_VERSION = '2.6.0';
-export const BUILD = 22;
+export const APP_VERSION = '2.6.1';
+export const BUILD = 23;
 export const RELEASE_NOTES = [
+  { version: '2.6.1', notes: [
+    'Analyze is faster: size lookup limited to 3.5 s, anything unanswered shows a "~" estimate instead of waiting.',
+    'Download sheet matches the design: Music / Video quick picks, More formats > All.',
+    'Downloads page matches the design: storage bar, underline tabs, new downloading and downloaded cards.',
+  ] },
   { version: '2.6.0', notes: [
     'New design: Graphite Emerald look, Space Grotesk headings, floating bottom navigation.',
     'New app icon and status-bar glyph.',

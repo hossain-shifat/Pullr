@@ -136,7 +136,7 @@ class PullrEngineModule : Module() {
         var size = -1.0
         try {
           val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
-          c.connectTimeout = 8000; c.readTimeout = 8000; c.instanceFollowRedirects = true
+          c.connectTimeout = 3500; c.readTimeout = 3500; c.instanceFollowRedirects = true
           headers.forEach { (k, v) -> if (!k.equals("Accept-Encoding", true) && !k.equals("Range", true)) c.setRequestProperty(k, v) }
           c.setRequestProperty("Range", "bytes=0-0")
           c.setRequestProperty("Accept-Encoding", "identity")

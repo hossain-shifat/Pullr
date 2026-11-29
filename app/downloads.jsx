@@ -23,11 +23,8 @@ const DATES = [['all', 'Any date'], ['today', 'Today'], ['week', '7 days'], ['mo
 function SectionHeader({ title, count, action, onAction }) {
   const { colors } = useTheme();
   return (
-    <View style={{ height: sizes.sectionH, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, marginTop: 8 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        <T size={type.section + 2} weight="display">{title}</T>
-        <View style={{ minWidth: 30, height: 28, borderRadius: sizes.radiusChip, backgroundColor: colors.base300, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 }}><T size={type.body} weight="bold">{count}</T></View>
-      </View>
+    <View style={{ minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, marginTop: 10 }}>
+      <T size={type.label + 1} weight="bold" color={colors.muted} style={{ letterSpacing: 1.4 }}>{String(title).toUpperCase()}</T>
       {action ? <Pressable onPress={onAction} hitSlop={8} accessibilityRole="button"><T size={15} weight="semibold" color={colors.primary}>{action}</T></Pressable> : null}
     </View>
   );
@@ -65,15 +62,20 @@ function StorageSummary() {
   const { colors } = useTheme();
   const { health, downloads } = useApp();
   const st = health?.storage;
-  const used = downloads.completed.reduce((a, j) => a + (j.fileSize || 0), 0);
+  const vids = downloads.completed.filter((j) => j.kind !== 'audio').reduce((a, j) => a + (j.fileSize || 0), 0);
+  const auds = downloads.completed.filter((j) => j.kind === 'audio').reduce((a, j) => a + (j.fileSize || 0), 0);
+  const total = st?.total || 0;
+  const pct = (n) => (total ? Math.min(100, (n / total) * 100) : 0);
   return (
-    <View style={{ marginHorizontal: 16, marginBottom: 8, padding: 16, gap: 10, borderRadius: sizes.radiusCard, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.base200 }}>
+    <View style={{ marginHorizontal: 16, marginBottom: 12, padding: 16, gap: 12, borderRadius: sizes.radiusCard, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.base200 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
-        <T size={type.section + 4} weight="display">{fmtBytes(used)}</T>
-        <T size={type.body} color={colors.muted}>{st?.free != null ? `${fmtBytes(st.free)} free` : ''}</T>
+        <T size={type.body + 1} color={colors.muted}><T size={type.option + 1} weight="display">{fmtBytes(vids + auds) || '0 B'}</T>{` in ${downloads.completed.length} file${downloads.completed.length === 1 ? '' : 's'}`}</T>
+        <T size={type.body + 1} color={colors.muted}>{st?.free != null ? `${fmtBytes(st.free)} free` : ''}</T>
       </View>
-      <ProgressBar value={st?.total ? Math.max(2, (used / st.total) * 100) : 0} />
-      <T size={type.meta} color={colors.muted}>{`${downloads.completed.length} downloaded file${downloads.completed.length === 1 ? '' : 's'} by Pullr`}</T>
+      <View style={{ height: 10, borderRadius: 5, backgroundColor: colors.base300, flexDirection: 'row', overflow: 'hidden' }}>
+        <View style={{ width: `${pct(vids)}%`, minWidth: vids ? 4 : 0, backgroundColor: colors.primary }} />
+        <View style={{ width: `${pct(auds)}%`, minWidth: auds ? 4 : 0, backgroundColor: colors.audio }} />
+      </View>
     </View>
   );
 }
@@ -172,22 +174,21 @@ export default function Downloads() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.base100 }}>
       {layout.phone ? (
-        <View style={{ paddingTop: insets.top + 4, paddingHorizontal: 16, height: 56 + insets.top, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <T size={type.page} weight="display">Downloads</T>
-          <View style={{ flexDirection: 'row' }}>
-            <IconButton name="link" label="Add links" onPress={openAddLinks} />
-            <IconButton name="search" label="Search" onPress={() => setSearchOpen((s) => !s)} />
+        <View style={{ paddingTop: insets.top + 4, paddingHorizontal: 16, height: 64 + insets.top, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <T size={type.page + 4} weight="display">Downloads</T>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <SquareBtn name="link" label="Add links" onPress={openAddLinks} />
+            <SquareBtn name="search" label="Search" onPress={() => setSearchOpen((s) => !s)} />
           </View>
         </View>
       ) : null}
       <StorageSummary />
-      <View style={{ paddingHorizontal: 16, paddingBottom: 8 }}>
-        <View style={{ flexDirection: 'row', padding: 4, gap: 4, borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.base200 }}>
-          {[['all', 'All'], ['video', 'Video'], ['audio', 'Audio'], ['active', `Downloading${active.length ? ' ' + active.length : ''}`]].map(([k, l]) => { const on = (k === 'active' ? tab === 'active' : tab !== 'active' && type_ === k); return (
-            <Pressable key={k} accessibilityRole="button" onPress={() => { if (k === 'active') setTab('active'); else { setTab('list'); setType(k); } }} style={{ flex: 1, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? colors.primary : 'transparent' }}>
-              <T size={type.meta + 1} weight="bold" color={on ? colors.primaryContent : colors.muted} numberOfLines={1}>{l}</T>
-            </Pressable>); })}
-        </View>
+      <View style={{ marginHorizontal: 16, flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: colors.line }}>
+        {[['all', 'All'], ['video', 'Video'], ['audio', 'Audio'], ['active', `Downloading${active.length ? ' ' + active.length : ''}`]].map(([k, l]) => { const on = (k === 'active' ? tab === 'active' : tab !== 'active' && type_ === k); return (
+          <Pressable key={k} accessibilityRole="button" onPress={() => { if (k === 'active') setTab('active'); else { setTab('list'); setType(k); } }} style={{ flex: k === 'active' ? 1.6 : 1, height: 46, alignItems: 'center', justifyContent: 'center' }}>
+            <T size={type.body + 1} weight={on ? 'bold' : 'medium'} color={on ? colors.text : colors.muted} numberOfLines={1}>{l}</T>
+            {on ? <View style={{ position: 'absolute', bottom: -1, left: 8, right: 8, height: 3, borderRadius: 2, backgroundColor: colors.primary }} /> : null}
+          </Pressable>); })}
       </View>
       {(searchOpen || !layout.phone) ? (
         <View style={{ paddingHorizontal: 16, paddingBottom: 8, gap: 8, paddingTop: layout.phone ? 0 : 12 }}>

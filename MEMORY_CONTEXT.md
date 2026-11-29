@@ -196,3 +196,8 @@ Internet is used only to talk to the media platforms themselves (yt-dlp) and to 
 - Downloads: storage summary, All/Video/Audio/Downloading tabs, sheet menus/rename. Details: SquareBtn header, play circle.
 - Settings: picker sheets; new routes about, licenses, license/[id], legal, privacy (data in src/lib/licenses.js).
 - Engine/merge/download code untouched.
+
+## v2.6.1 (build 23)
+- resolveSizes: one 2-attempt pass in parallel, 3.5 s overall deadline (native probe timeouts 3.5 s); late/missing sizes fall back to "~" estimate from sizeInfo.
+- QualitySheet rewritten to design (PickRowSimple, quick picks Fast/High quality, More formats toggle).
+- Downloads: storage bar (video emerald + audio magenta), underline tabs, ActiveCard/DoneCard per design.
