@@ -297,7 +297,7 @@ class PullrEngineModule : Module() {
             .setAutoCancel(true).setContentIntent(pi)
             .setCategory(if (ok) android.app.Notification.CATEGORY_STATUS else android.app.Notification.CATEGORY_ERROR)
           val rv = NotifViews.build(ctx, title, body, bmp, null)
-          b.setStyle(android.app.Notification.DecoratedCustomViewStyle()).setCustomContentView(rv).setCustomBigContentView(rv)
+          b.setStyle(android.app.Notification.DecoratedCustomViewStyle()).setCustomContentView(rv)
           nm.notify(Math.abs(id.hashCode()) % 100000 + 10, b.build())
         } catch (_: Exception) { }
       }
@@ -330,12 +330,18 @@ class PullrEngineModule : Module() {
     return if (exe.exists()) exe else null
   }
 
+  private var libPathCache: String? = null
+  // ffmpeg needs the libs of BOTH the ffmpeg and the python packages (e.g. libexpat.so.1 lives in python's usr/lib).
   private fun ffmpegLibPath(): String {
-    val dirs = mutableListOf(ctx.applicationInfo.nativeLibraryDir)
+    libPathCache?.let { return it }
+    val dirs = linkedSetOf<String>()
     val root = File(ctx.noBackupFilesDir, "youtubedl-android")
     if (root.exists()) {
-      root.walkTopDown().maxDepth(8).firstOrNull { it.isFile && it.name.startsWith("libavcodec") }?.parent?.let { dirs.add(0, it) }
+      root.walkTopDown().maxDepth(8).filter { it.isFile && it.name.contains(".so") && it.parentFile?.path?.endsWith("usr/lib") == true }
+        .forEach { dirs.add(it.parentFile!!.path) }
+      root.walkTopDown().maxDepth(8).firstOrNull { it.isFile && it.name.startsWith("libavcodec") }?.parent?.let { dirs.remove(it); val l = linkedSetOf(it); l.addAll(dirs); dirs.clear(); dirs.addAll(l) }
     }
-    return dirs.joinToString(":")
+    dirs.add(ctx.applicationInfo.nativeLibraryDir)
+    return dirs.joinToString(":").also { libPathCache = it }
   }
 }

@@ -1,7 +1,12 @@
 // Single source of truth for the in-app version. Bump on EVERY code change (also app.json + package.json).
-export const APP_VERSION = '2.5.2';
-export const BUILD = 16;
+export const APP_VERSION = '2.5.3';
+export const BUILD = 17;
 export const RELEASE_NOTES = [
+  { version: '2.5.3', notes: [
+    'Sizes: real size of every resolution is fetched while analysing; no estimates anywhere (unknown shows "Size n/a").',
+    'Chapters: ffmpeg now finds all its libraries (fixes "libexpat.so.1 not found").',
+    'Notification: app icon beside the app name in the header, thumbnail on the left, no expand arrow; status bar uses the app mark.',
+  ] },
   { version: '2.5.2', notes: [
     'Sizes: exact size from the stream itself (YouTube clen / filesize); the same number in the quality list, while downloading and after. Estimates only marked with "~".',
     'Notification: no app icon in the status bar; thumbnail only.',

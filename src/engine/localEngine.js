@@ -228,6 +228,24 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     return info._comments;
   }
 
+  /** Real byte size of every listed stream (no estimates): ask the media server (Range 0-0 -> Content-Range, else HEAD). */
+  async function resolveSizes(info) {
+    if (typeof fetch !== 'function') return;
+    const todo = (info.formats || []).filter((f) => f && /^https?:/.test(f.url || '') && !(f.filesize > 0) && !/[?&/]clen[=/]\d+/.test(f.url)
+      && (f.vcodec && f.vcodec !== 'none' || f.acodec && f.acodec !== 'none') && /^https?$/.test(f.protocol || 'https')).slice(0, 40);
+    const probe = async (f) => {
+      const hdr = { ...(f.http_headers || {}) }; delete hdr['Accept-Encoding'];
+      const go = async () => {
+        try { const r = await fetch(f.url, { method: 'GET', headers: { ...hdr, Range: 'bytes=0-0' } }); const m = /\/(\d+)\s*$/.exec(r.headers.get('content-range') || ''); if (m && Number(m[1]) > 0) return Number(m[1]); } catch { /* try HEAD */ }
+        try { const r = await fetch(f.url, { method: 'HEAD', headers: hdr }); const n = Number(r.headers.get('content-length')); if (r.ok && n > 1e4) return n; } catch { /* unknown */ }
+        return null;
+      };
+      const n = await Promise.race([go(), new Promise((r) => setTimeout(() => r(null), 7000))]);
+      if (n) f.filesize = n;
+    };
+    await Promise.all(todo.map((f) => probe(f)));
+  }
+
   async function extract(url, refresh = false) {
     await ensure();
     const safe = parseUrlLite(url);
@@ -237,6 +255,7 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     else {
       const extra = parseExtraArgs(settings.extraArgs);
       info = await extractWithFallback(safe, extra);
+      await resolveSizes(info);
       infoCache.set(safe, { info, ts: now() });
       if (infoCache.size > 50) infoCache.delete(infoCache.keys().next().value);
     }

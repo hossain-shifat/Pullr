@@ -58,7 +58,7 @@ export function SelectionSummary({ option, chapterCount }) {
         <T size={type.option} weight="semibold">{`${option.label} · ${option.container}`}</T>
         {!audio && option.chapters ? <Chip tone="chapters" icon="bookmark" label={`${chapterCount} chapters`} /> : null}
       </View>
-      <T size={type.meta} color={colors.muted}>{size ? (option.sizeExact ? size : `${size} est.`) : 'Size n/a'}</T>
+      <T size={type.meta} color={colors.muted}>{size || 'Size n/a'}</T>
     </View>
   );
 }

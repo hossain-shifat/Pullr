@@ -40,7 +40,7 @@ class PullrKeepAliveService : Service() {
         .setShowWhen(false)
         .setCategory(Notification.CATEGORY_PROGRESS)
       val rv = NotifViews.build(this, title, text, bmp, progress)
-      builder.setStyle(Notification.DecoratedCustomViewStyle()).setCustomContentView(rv).setCustomBigContentView(rv)
+      builder.setStyle(Notification.DecoratedCustomViewStyle()).setCustomContentView(rv)
       val launch = packageManager.getLaunchIntentForPackage(packageName)
       if (launch != null) {
         builder.setContentIntent(

@@ -7,7 +7,7 @@ export function fmtBytes(n) {
   return `${n} B`;
 }
 /** Estimated sizes get "~". Unknown stays unknown: never invented. */
-export const fmtEst = (n) => (n == null ? null : `~${fmtBytes(n)}`);
+export const fmtEst = (n) => (n == null ? null : fmtBytes(n)); // sizes are real byte counts now (no "~")
 
 export function fmtDuration(sec) {
   if (sec == null || !Number.isFinite(sec)) return '--:--';

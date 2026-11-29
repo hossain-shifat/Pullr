@@ -1,16 +1,13 @@
 // Builds the Video / Audio option list ONLY from real extractor data. Nothing is invented:
 // missing sizes stay null, resolutions not present are never listed.
 
-// Size of one format: { n, exact }. Exact = known byte count (filesize, or YouTube's clen= in the stream URL).
-// Otherwise an estimate from bitrate x duration. Unknown stays null.
+// Size of one format: { n, exact }. Only REAL byte counts are used (filesize, probed Content-Length, or YouTube clen=).
+// No bitrate x duration guesses and no filesize_approx: unknown stays null ("Size n/a").
 const clenOf = (f) => { const m = /[?&/]clen[=/](\d+)/.exec(String(f?.url || '')); return m ? Number(m[1]) : null; };
-const sizeInfo = (f, dur) => {
+const sizeInfo = (f) => {
   if (Number.isFinite(f?.filesize) && f.filesize > 0) return { n: f.filesize, exact: true };
   const c = clenOf(f);
   if (c) return { n: c, exact: true };
-  if (Number.isFinite(f?.filesize_approx) && f.filesize_approx > 0) return { n: f.filesize_approx, exact: false };
-  const kbps = Number.isFinite(f?.tbr) && f.tbr > 0 ? f.tbr : (Number(f?.vbr) || 0) + (Number(f?.abr) || 0);
-  if (kbps > 0 && Number.isFinite(dur) && dur > 0) return { n: Math.round((kbps * 1000 / 8) * dur), exact: false };
   return { n: null, exact: false };
 };
 const hasVideo = (f) => f.vcodec && f.vcodec !== 'none';
