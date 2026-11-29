@@ -1,7 +1,12 @@
 // Single source of truth for the in-app version. Bump on EVERY code change (also app.json + package.json).
-export const APP_VERSION = '2.6.1';
-export const BUILD = 23;
+export const APP_VERSION = '2.6.2';
+export const BUILD = 24;
 export const RELEASE_NOTES = [
+  { version: '2.6.2', notes: [
+    'Resolution is the real class everywhere: 1920x1080 shows 1080p (short side), also for vertical videos.',
+    'Downloading: total size is static. It is shown once the real size of every stream is known and never changes; until then only the downloaded amount shows.',
+    'Sheets: no side or bottom border. Chapters preview redesigned.',
+  ] },
   { version: '2.6.1', notes: [
     'Analyze is faster: size lookup limited to 3.5 s, anything unanswered shows a "~" estimate instead of waiting.',
     'Download sheet matches the design: Music / Video quick picks, More formats > All.',

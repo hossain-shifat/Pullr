@@ -5,7 +5,7 @@ import { Feather } from '@expo/vector-icons';
 import { useTheme } from '../theme/ThemeProvider';
 import { sizes, type } from '../theme/tokens';
 import { fmtDuration, fmtViews, fmtTimestamp, fmtOpt } from '../lib/format';
-import { T, Chip, Thumb, Card, ChaptersBadge, IconButton } from './Ui';
+import { T, Chip, Thumb, Card, ChaptersBadge, IconButton, Sheet } from './Ui';
 
 export function SourceRow({ media, onClear, status, newLinkLabel }) {
   const { colors } = useTheme();
@@ -183,27 +183,29 @@ export function ChaptersPanel({ chapters, style, onShowAll }) {
 /** Bottom sheet with a real scrolling list of every chapter. */
 export function ChaptersSheet({ visible, onClose, chapters }) {
   const { colors } = useTheme();
-  const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
   const list = chapters?.list || [];
+  const total = chapters?.count ?? list.length;
+  const last = list.length ? list[list.length - 1] : null;
+  const fromComment = chapters?.source === 'comment';
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <View style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end', alignItems: 'center' }}>
-        <Pressable accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={{ width: '100%', maxWidth: 560, height: Math.min(height * 0.82, 40 + 56 + list.length * 44 + insets.bottom + 24), minHeight: Math.min(height * 0.5, 320), backgroundColor: colors.base100, borderTopLeftRadius: sizes.radiusSheet, borderTopRightRadius: sizes.radiusSheet, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' }}>
-          <View style={{ height: 56, flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 16, paddingRight: 8, borderBottomWidth: 1, borderBottomColor: colors.line }}>
-            <View style={{ flex: 1 }}>
-              <T size={type.sheet} weight="semibold">Chapters</T>
-              {chapters?.source === 'comment' ? <T size={type.meta} color={colors.muted}>Found in a video comment</T> : null}
-            </View>
-            <ChaptersBadge count={chapters?.count ?? list.length} />
-            <IconButton name="x" label="Close" onPress={onClose} />
-          </View>
-          <ScrollView style={{ flex: 1 }} nestedScrollEnabled keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 16 + insets.bottom }} showsVerticalScrollIndicator>
-            <ChapterTimeline list={list} />
-          </ScrollView>
-        </View>
+    <Sheet visible={visible} onClose={onClose} title="Chapters" subtitle={fromComment ? 'Found in a video comment' : 'Found in the video description'} heightPct={0.85}>
+      <View style={{ flexDirection: 'row', gap: 8, marginTop: 4, marginBottom: 12, flexWrap: 'wrap' }}>
+        <ChaptersBadge count={total} />
+        {last?.endTime ? <Chip tone="neutral" icon="clock" label={fmtTimestamp(last.endTime)} /> : null}
+        <Chip tone="success" icon="check" label="Will be embedded" />
       </View>
-    </Modal>
+      <View style={{ borderRadius: sizes.radiusCard, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.base100, overflow: 'hidden' }}>
+        {list.map((c, i) => (
+          <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: 14, paddingVertical: 10, borderTopWidth: i ? 1 : 0, borderTopColor: colors.line }}>
+            <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: i === 0 ? colors.chaptersBg : colors.base300, alignItems: 'center', justifyContent: 'center' }}>
+              <T size={12} weight="bold" color={i === 0 ? colors.chapters : colors.muted}>{i + 1}</T>
+            </View>
+            <T size={type.body} weight="semibold" color={colors.chapters} style={{ width: 60, fontVariant: ['tabular-nums'] }}>{fmtTimestamp(c.startTime)}</T>
+            <T size={type.body} numberOfLines={2} style={{ flex: 1, lineHeight: 20 }}>{c.title}</T>
+          </View>
+        ))}
+        {!list.length ? <T color={colors.muted} style={{ padding: 20, textAlign: 'center' }}>No chapters</T> : null}
+      </View>
+    </Sheet>
   );
 }

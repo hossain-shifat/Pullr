@@ -150,17 +150,17 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     if (!Array.isArray(j.parts)) j.parts = [];
     while (j.parts.length < expected) j.parts.push(null);
     // yt-dlp's own (non-"~") size of the stream it is downloading is the truth: fix a wrong/missing plan once, early.
-    if (!approx && curTotal > 0 && (j.parts[idx] == null || Math.abs(curTotal - j.parts[idx]) / j.parts[idx] > 0.03)) j.parts[idx] = Math.round(curTotal);
+    if (!j.totalLocked && !approx && curTotal > 0 && (j.parts[idx] == null || Math.abs(curTotal - j.parts[idx]) / j.parts[idx] > 0.03)) j.parts[idx] = Math.round(curTotal);
     const parts = j.parts;
     const allKnown = parts.every((x) => x != null);
+    // The displayed total is STATIC: set once (every stream's real size known), then never changed. Until then only "downloaded" is shown.
     if (allKnown) {
-      // Fixed total: sum of every stream. downloaded = finished streams + this stream's share.
-      j.total = parts.reduce((a, b) => a + b, 0);
-      j.downloaded = Math.round(parts.slice(0, idx).reduce((a, b) => a + b, 0) + (pct / 100) * parts[idx]);
+      const sum = parts.reduce((a, b) => a + b, 0);
+      if (!j.totalLocked) { j.total = sum; j.totalLocked = true; }
+      j.downloaded = Math.min(j.total, Math.round(parts.slice(0, idx).reduce((a, b) => a + b, 0) + (pct / 100) * parts[idx]));
     } else {
       j.downloaded = Math.round(rt.base + (pct / 100) * curTotal);
-      const later = parts.slice(idx + 1);
-      j.total = later.some((x) => x == null) ? null : Math.round(rt.base + curTotal + later.reduce((a, b) => a + b, 0)); // never invent: unknown total stays null
+      if (!j.totalLocked) j.total = null; // never show a changing or guessed total
     }
     const lastStream = rt.streamIndex >= expected && pct >= 99.9;
     const cap = lastStream ? 100 : 99;
@@ -306,7 +306,7 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
       vcodec: opt.kind === 'video' ? opt.codec : null, acodec: opt.kind === 'video' ? opt.audioCodec : opt.codec,
       fps: opt.fps || null, resolution: opt.resolution || null, bitrate: opt.bitrate || null, height: opt.height || null, clientArgs: info._clientArgs || null, selector: opt.selector, parts: opt.parts || null, needsMerge: !!opt.needsMerge,
       estSize: opt.size || null,
-      status: 'queued', progress: 0, downloaded: 0, total: opt.size || null, speed: null, eta: null, error: null,
+      status: 'queued', progress: 0, downloaded: 0, total: opt.sizeExact && opt.size ? opt.size : null, speed: null, eta: null, error: null,
       createdAt: now(), completedAt: null,
       contentUri: null, location: null, displayName: null, mime: null, fileSize: null, tmpDir: `${fs.tmpRoot}${id}/`,
       chapters: {
@@ -476,7 +476,7 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
       const plan = plans[i];
       if (i > 0) { // new plan = new formats: fresh counters. Finished streams / outputs on disk are KEPT (never wipe progress).
         Object.assign(rt, { base: 0, lastTotal: 0, streamIndex: 0, lastBytes: null, speed: null });
-        Object.assign(job, { progress: 0, downloaded: 0, total: null, parts: null, needsMerge: job.kind === 'video', ext: plan.ext, container: plan.ext.toUpperCase() });
+        Object.assign(job, { progress: 0, downloaded: 0, total: null, totalLocked: false, parts: null, needsMerge: job.kind === 'video', ext: plan.ext, container: plan.ext.toUpperCase() });
         try { for (const n of (await fs.readDir(job.tmpDir)).filter((x) => FINAL_RE.test(x))) await fs.remove(`${job.tmpDir}${n}`); } catch { /* ignore */ }
       }
       try {

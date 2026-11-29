@@ -54,3 +54,6 @@ export function fmtPair(done, total) {
   if (!total || !Number.isFinite(total)) return d ? fmtBytes(d) : null;
   return `${fmtBytes(Math.min(d, total)) || '0 B'} / ${fmtBytes(total)}`;
 }
+
+/** Resolution class from real pixel size: short side (1920x1080 -> '1080p'). */
+export const fmtRes = (w, h) => { const r = w && h ? Math.min(w, h) : h; return r ? `${r}p` : null; };

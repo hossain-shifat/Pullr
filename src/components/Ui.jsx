@@ -194,7 +194,7 @@ export function Sheet({ visible, onClose, title, subtitle, children, footer, max
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
       <View style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end', alignItems: 'center' }}>
         <Pressable accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={{ width: '100%', maxWidth, maxHeight: `${heightPct * 100}%`, backgroundColor: colors.base200, borderTopLeftRadius: sizes.radiusSheet, borderTopRightRadius: sizes.radiusSheet, borderWidth: 1, borderBottomWidth: 0, borderColor: colors.line, overflow: 'hidden' }}>
+        <View style={{ width: '100%', maxWidth, maxHeight: `${heightPct * 100}%`, backgroundColor: colors.base200, borderTopLeftRadius: sizes.radiusSheet, borderTopRightRadius: sizes.radiusSheet, borderTopWidth: 1, borderColor: colors.line, overflow: 'hidden' }}>
           <View style={{ alignItems: 'center', paddingTop: 10 }}><View style={{ width: 44, height: 4, borderRadius: 2, backgroundColor: colors.line }} /></View>
           {title ? (
             <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 8 }}>

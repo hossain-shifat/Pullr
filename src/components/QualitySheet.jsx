@@ -95,7 +95,7 @@ export function QualitySheet({ visible, onClose }) {
   const aShow = more ? audSorted : aQuick; const vShow = more ? vid : vQuick;
   const aName = (o, i) => (more ? `${o.label} · ${o.container}` : i === 0 && aShow.length > 1 ? 'Fast' : 'Best quality');
   const vName = (o, i) => (more ? `${o.label} · ${o.container}` : vid.length > 1 && o === vid[0] ? `Fast (${o.label})` : o === vid[vid.length - 1] ? `High quality (${o.label})` : o.label);
-  const sub = (o) => (o.kind === 'video' ? [o.resolution, o.codec, o.fps ? `${o.fps} FPS` : null].filter(Boolean).join(' · ') : [o.codec, o.bitrate ? `${o.bitrate} kbps` : null].filter(Boolean).join(' · '));
+  const sub = (o) => (o.kind === 'video' ? [o.codec, o.fps ? `${o.fps} FPS` : null].filter(Boolean).join(' · ') : [o.codec, o.bitrate ? `${o.bitrate} kbps` : null].filter(Boolean).join(' · '));
   return (
     <Sheet visible={visible} onClose={() => { setMore(false); onClose(); }} title="Download video as"
       footer={<Button label="Download" flex={1} disabled={!selectedOption} loading={creating} height={sizes.sheetFooterBtn} onPress={async () => { const ok = await startDownload(); if (ok) { setMore(false); onClose(); } }} />}>

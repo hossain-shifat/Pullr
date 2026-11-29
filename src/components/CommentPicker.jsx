@@ -87,7 +87,7 @@ export function CommentPicker({ visible, onClose, hasPick }) {
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
       <View style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end', alignItems: 'center' }}>
         <Pressable accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View style={{ width: '100%', maxWidth: 560, maxHeight: '88%', minHeight: 320, backgroundColor: colors.base100, borderTopLeftRadius: sizes.radiusSheet, borderTopRightRadius: sizes.radiusSheet, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' }}>
+        <View style={{ width: '100%', maxWidth: 560, maxHeight: '88%', minHeight: 320, backgroundColor: colors.base100, borderTopLeftRadius: sizes.radiusSheet, borderTopRightRadius: sizes.radiusSheet, borderTopWidth: 1, borderColor: colors.line, overflow: 'hidden' }}>
           <View style={{ height: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 16, paddingRight: 8, borderBottomWidth: 1, borderBottomColor: colors.line }}>
             <View style={{ flex: 1 }}>
               <T size={type.sheet} weight="semibold">Choose chapters comment</T>

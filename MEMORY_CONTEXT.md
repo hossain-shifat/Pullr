@@ -201,3 +201,8 @@ Internet is used only to talk to the media platforms themselves (yt-dlp) and to 
 - resolveSizes: one 2-attempt pass in parallel, 3.5 s overall deadline (native probe timeouts 3.5 s); late/missing sizes fall back to "~" estimate from sizeInfo.
 - QualitySheet rewritten to design (PickRowSimple, quick picks Fast/High quality, More formats toggle).
 - Downloads: storage bar (video emerald + audio magenta), underline tabs, ActiveCard/DoneCard per design.
+
+## v2.6.2 (build 24)
+- formats.js: `res` = min(w,h), label `${res}p`; `fmtRes(w,h)` in lib/format.js used for done cards/details.
+- onProgress: `job.totalLocked`; total set once when all stream sizes are exact (yt-dlp non-"~"), never changed; null before. Creation total only when opt.sizeExact.
+- Sheets: only top border; ChaptersSheet uses shared Sheet (numbered rows, chips).

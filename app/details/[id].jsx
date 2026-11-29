@@ -9,7 +9,7 @@ import { sizes, type } from '../../src/theme/tokens';
 import { engine } from '../../src/engine';
 import { useApp } from '../../src/state/AppContext';
 import { T, Chip, Thumb, Card, Button, IconButton, ProgressBar, SquareBtn } from '../../src/components/Ui';
-import { fmtBytes, fmtDuration, fmtEta, fmtSpeed, STAGE_LABEL, fmtPair } from '../../src/lib/format';
+import { fmtRes, fmtBytes, fmtDuration, fmtEta, fmtSpeed, STAGE_LABEL, fmtPair } from '../../src/lib/format';
 import { PlayerModal } from '../../src/components/PlayerModal';
 import { ChapterTimeline, ChaptersSheet } from '../../src/components/MediaCard';
 import { openJobFile, shareJobFile } from '../../src/lib/fileActions';
@@ -165,7 +165,7 @@ export default function Details() {
           <Section title="FILE">
             <Card>
               <Line icon="film" label="Quality" value={job.label} />
-              <Line icon="maximize" label={done && job.media?.width ? 'Actual resolution' : 'Resolution'} value={job.media?.width ? `${job.media.width}×${job.media.height}${job.media.height && job.height && Math.abs(job.media.height - job.height) > 8 ? ` (selected ${job.label})` : ''}` : job.resolution || null} />
+              <Line icon="maximize" label={done && job.media?.width ? 'Actual resolution' : 'Resolution'} value={job.media?.width ? `${fmtRes(job.media.width, job.media.height) || ''} · ${job.media.width}×${job.media.height}${fmtRes(job.media.width, job.media.height) && job.label && fmtRes(job.media.width, job.media.height) !== job.label ? ` (selected ${job.label})` : ''}` : job.resolution || null} />
               <Line icon="package" label="Format" value={job.container} />
               <Line icon="video" label="Video codec" value={job.media?.videoCodec || job.vcodec} />
               <Line icon="volume-2" label="Audio codec" value={job.media?.audioCodec || job.acodec} />

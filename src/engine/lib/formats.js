@@ -13,6 +13,8 @@ const sizeInfo = (f, dur) => {
   if (kbps > 0 && Number.isFinite(dur) && dur > 0) return { n: Math.round(kbps * 125 * dur), exact: false }; // LAST resort, always shown with "~"
   return { n: null, exact: false };
 };
+// Resolution class = SHORT side (1920x1080 -> 1080, vertical 1080x1920 -> 1080), never the long side.
+export const resP = (w, h) => (w && h ? Math.min(w, h) : h);
 const hasVideo = (f) => f.vcodec && f.vcodec !== 'none';
 const hasAudio = (f) => f.acodec && f.acodec !== 'none';
 const isAvc = (c) => /^(avc1|h264)/i.test(c || '');
@@ -111,7 +113,8 @@ export function buildOptions(info, { defaultFormat = 'mp4' } = {}) {
       resolution: pick.width ? `${pick.width}×${height}` : null,
       formatId: pick.format_id,
       audioFormatId: audio ? audio.format_id : null,
-      label: `${height}p`,
+      res: resP(pick.width, height),
+      label: `${resP(pick.width, height)}p`,
       container: container.toUpperCase(),
       ext: container,
       codec: codecName(pick.vcodec),
@@ -129,7 +132,7 @@ export function buildOptions(info, { defaultFormat = 'mp4' } = {}) {
 }
 
 export function pickDefaults({ video, audio }, { preferredVideoHeight = 1080, preferredAudioFormat = 'best' } = {}) {
-  const bestVideo = video.find((v) => v.height <= preferredVideoHeight) || video[video.length - 1] || null;
+  const bestVideo = video.find((v) => (v.res || v.height) <= preferredVideoHeight) || video[video.length - 1] || null;
   let bestAudio = audio[0] || null;
   if (preferredAudioFormat !== 'best') bestAudio = audio.find((a) => a.ext === preferredAudioFormat) || bestAudio;
   return { video: bestVideo?.id || null, audio: bestAudio?.id || null };

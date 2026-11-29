@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useTheme } from '../theme/ThemeProvider';
 import { sizes, type } from '../theme/tokens';
-import { fmtBytes, fmtDuration, fmtEta, fmtRelativeDay, fmtSpeed, STAGE_LABEL, fmtPair } from '../lib/format';
+import { fmtRes, fmtBytes, fmtDuration, fmtEta, fmtRelativeDay, fmtSpeed, STAGE_LABEL, fmtPair } from '../lib/format';
 import { T, Chip, Thumb, ProgressBar } from './Ui';
 
 const MenuButton = ({ onPress }) => {
@@ -57,7 +57,7 @@ export function ActiveCard({ job, onMenu, onAction, onPress }) {
     <Pressable onPress={onPress} onLongPress={onMenu} delayLongPress={350} accessibilityRole="button" accessibilityHint="Long press for more actions"
       style={{ margin: 6, marginHorizontal: 12, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: sizes.radiusCard, borderWidth: 1, borderColor: job.status === 'failed' ? colors.error : colors.line, backgroundColor: colors.base200 }}>
       <Thumb uri={job.thumbnail} width={THUMB_W} height={80} radius={12}>
-        <View style={{ position: 'absolute', left: 6, bottom: 6 }}><Chip tone="dark" label={job.media?.height ? `${job.media.height}p` : job.label} style={{ height: 22, justifyContent: 'center', paddingHorizontal: 7 }} /></View>
+        <View style={{ position: 'absolute', left: 6, bottom: 6 }}><Chip tone="dark" label={fmtRes(job.media?.width, job.media?.height) || job.label} style={{ height: 22, justifyContent: 'center', paddingHorizontal: 7 }} /></View>
       </Thumb>
       <View style={{ flex: 1, gap: 6 }}>
         <T size={type.option + 1} weight="display" numberOfLines={1}>{job.title}</T>
@@ -90,7 +90,7 @@ export function DoneCard({ job, onMenu, onPress }) {
       <View style={{ flex: 1, gap: 8 }}>
         <T size={type.option + 1} weight="display" numberOfLines={2} style={{ lineHeight: 22 }}>{job.displayName ? job.displayName.replace(/\.[A-Za-z0-9]{2,4}$/, '') : job.title}</T>
         <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-          <Chip tone="primary" label={audio ? (job.container || 'Audio') : job.media?.height ? `${job.media.height}p` : job.label} style={{ height: 30, paddingHorizontal: 12, justifyContent: 'center' }} />
+          <Chip tone="primary" label={audio ? (job.container || 'Audio') : fmtRes(job.media?.width, job.media?.height) || job.label} style={{ height: 30, paddingHorizontal: 12, justifyContent: 'center' }} />
           {job.fileSize ? <Chip tone="neutral" label={fmtBytes(job.fileSize)} style={{ height: 30, paddingHorizontal: 12, justifyContent: 'center' }} /> : null}
           {job.fileMissing ? <Chip tone="error" icon="alert-triangle" label="File missing" style={{ height: 30, justifyContent: 'center' }} /> : null}
         </View>
