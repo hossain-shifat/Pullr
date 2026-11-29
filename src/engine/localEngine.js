@@ -243,6 +243,7 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     const todo = (info.formats || []).filter((f) => f && ids.has(String(f.format_id)) && /^https?:/.test(f.url || '') && !(f.filesize > 0) && !/[?&/]clen[=/]\d+/.test(f.url));
     const attempt = async (f, withHeaders) => {
       const hdr = withHeaders ? { ...(f.http_headers || {}) } : {}; delete hdr['Accept-Encoding'];
+      if (typeof native.probeSize === 'function') { try { const n = await native.probeSize(f.url, hdr); if (n > 1e4) return n; } catch { /* fall through to fetch */ } }
       try { const r = await fetch(f.url, { method: 'GET', headers: { ...hdr, Range: 'bytes=0-0' } }); const m = /\/(\d+)\s*$/.exec(r.headers.get('content-range') || ''); if (m && Number(m[1]) > 0) return Number(m[1]); const cl = Number(r.headers.get('content-length')); if (r.status === 200 && cl > 1e4) return cl; } catch { /* next */ }
       try { const r = await fetch(f.url, { method: 'HEAD', headers: hdr }); const n = Number(r.headers.get('content-length')); if (r.ok && n > 1e4) return n; } catch { /* next */ }
       return null;

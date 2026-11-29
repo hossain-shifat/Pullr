@@ -4,11 +4,13 @@
 // Size of one format: { n, exact }. Only REAL byte counts are used (filesize, probed Content-Length, or YouTube clen=).
 // Last resort: the extractor's own filesize_approx (marked "~"). No bitrate x duration guesses: unknown stays null.
 const clenOf = (f) => { const m = /[?&/]clen[=/](\d+)/.exec(String(f?.url || '')); return m ? Number(m[1]) : null; };
-const sizeInfo = (f) => {
+const sizeInfo = (f, dur) => {
   if (Number.isFinite(f?.filesize) && f.filesize > 0) return { n: f.filesize, exact: true };
   const c = clenOf(f);
   if (c) return { n: c, exact: true };
   if (Number.isFinite(f?.filesize_approx) && f.filesize_approx > 0) return { n: f.filesize_approx, exact: false }; // extractor's own approximation, shown with "~"
+  const kbps = Number.isFinite(f?.tbr) && f.tbr > 0 ? f.tbr : (Number(f?.vbr) || 0) + (Number(f?.abr) || 0);
+  if (kbps > 0 && Number.isFinite(dur) && dur > 0) return { n: Math.round(kbps * 125 * dur), exact: false }; // LAST resort, always shown with "~"
   return { n: null, exact: false };
 };
 const hasVideo = (f) => f.vcodec && f.vcodec !== 'none';

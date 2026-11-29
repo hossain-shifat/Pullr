@@ -130,6 +130,31 @@ class PullrEngineModule : Module() {
     // ---- direct ffmpeg access (chapter embedding + verification) ----
     Function("hasFfmpeg") { findFfmpeg() != null }
 
+    // Real size of a remote stream: GET Range 0-0 -> Content-Range total (or Content-Length). -1 when unknown.
+    AsyncFunction("probeSize") { url: String, headers: Map<String, String>, promise: Promise ->
+      background(promise) {
+        var size = -1.0
+        try {
+          val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+          c.connectTimeout = 8000; c.readTimeout = 8000; c.instanceFollowRedirects = true
+          headers.forEach { (k, v) -> if (!k.equals("Accept-Encoding", true) && !k.equals("Range", true)) c.setRequestProperty(k, v) }
+          c.setRequestProperty("Range", "bytes=0-0")
+          c.setRequestProperty("Accept-Encoding", "identity")
+          val code = c.responseCode
+          val cr = c.getHeaderField("Content-Range")
+          if (code == 206 && cr != null) {
+            val m = Regex("/(\\d+)\\s*$").find(cr)
+            if (m != null) size = m.groupValues[1].toDouble()
+          } else if (code == 200) {
+            val cl = c.getHeaderFieldLong("Content-Length", -1L)
+            if (cl > 10000L) size = cl.toDouble()
+          }
+          c.disconnect()
+        } catch (_: Exception) { }
+        size
+      }
+    }
+
     AsyncFunction("runFfmpeg") { args: List<String>, promise: Promise ->
       background(promise) {
         val bin = findFfmpeg() ?: throw CodedException("NO_FFMPEG", "ffmpeg binary not found", null)

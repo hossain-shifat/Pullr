@@ -1,7 +1,12 @@
 // Single source of truth for the in-app version. Bump on EVERY code change (also app.json + package.json).
-export const APP_VERSION = '2.5.6';
-export const BUILD = 20;
+export const APP_VERSION = '2.5.7';
+export const BUILD = 21;
 export const RELEASE_NOTES = [
+  { version: '2.5.7', notes: [
+    'Quality list: resolution shown once (no duplicate 256x144 line).',
+    'Sizes: native size probe added; if no real size exists a "~" estimate is shown instead of n/a.',
+    'Downloading: downloaded shows MB until it reaches 1000 MB, then GB.',
+  ] },
   { version: '2.5.6', notes: [
     'Sizes: probed sizes are validated (identical or implausible values are discarded, never shown).',
     'Downloading: planned sizes are corrected from yt-dlp\'s real stream size; percentage counts all streams; downloaded and total use the same unit (e.g. 1.12 / 2.87 GB).',

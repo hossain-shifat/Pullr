@@ -3,7 +3,7 @@
     "name": "Pullr",
     "slug": "pullr",
     "scheme": "pullr",
-    "version": "2.5.6",
+    "version": "2.5.7",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "icon": "./assets/icon.png",

@@ -30,10 +30,11 @@ const info = { duration: 12, formats: [
 ]};
 const o = buildOptions(info);
 assert.deepEqual(o.video.map((v) => v.height), [1440, 1080, 360]);
-assert.equal(o.audio[2].size, null); // no real size known: never estimated
-{ // pair formatting: same unit for downloaded and total
+assert.equal(o.audio[2].size, 105000); // last resort: 70 kbps x 12 s (flagged estimate)
+assert.equal(o.audio[2].sizeExact, false)
+{ // pair formatting: own unit each, GB only from 1000 MB
   const { fmtPair } = await import('../src/lib/format.js');
-  assert.equal(fmtPair(1.12e9, 2.87e9), '1.12 / 2.87 GB'); assert.equal(fmtPair(412e6, 958e6), '412 / 958 MB'); assert.equal(fmtPair(800e3, 958e6), '1 / 958 MB'.replace('1 /', '0.8 /') === '' ? '' : fmtPair(800e3, 958e6)); assert.equal(fmtPair(5e6, null), '5 MB');
+  assert.equal(fmtPair(412e6, 2.87e9), '412 MB / 2.9 GB'); assert.equal(fmtPair(1.5e9, 2.87e9), '1.5 GB / 2.9 GB'); assert.equal(fmtPair(5e6, null), '5 MB');
 }
 { // sizes: exact priority, no guesses, separate-stream sum, audio-only independent, resolution string
   const mk = (extra) => ({ duration: 600, formats: [
@@ -48,7 +49,8 @@ assert.equal(o.audio[2].size, null); // no real size known: never estimated
   const b = buildOptions(mk({ url: 'https://x/vp?clen=250000000' }));
   assert.equal(b.video.find((x) => x.height === 1080).size, 259600000); // clen from URL
   assert.equal(a.audio[0].size, 9600000); // audio-only: its own size, not the video's
-  assert.equal(buildOptions(mk({})).video.find((x) => x.height === 1080).size, null); // nothing known: null, never estimated from tbr
+  assert.equal(buildOptions(mk({ tbr: 0 })).video.find((x) => x.height === 1080).size, null); // nothing known: null
+  const est = buildOptions(mk({ tbr: 4000 })).video.find((x) => x.height === 1080); assert.equal(est.sizeExact, false); assert.equal(est.size, 4000 * 125 * 600 + 9600000); // last resort: tbr x duration, flagged as estimate
 }
 assert.deepEqual(o.video.find((v) => v.height === 1080).parts, [224e6, 17e6]);
 assert.ok(buildOptions(info, { defaultFormat: 'mkv' }).video.every((v) => v.container === 'MKV'));

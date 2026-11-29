@@ -5,7 +5,7 @@
 ## Current state
 - **Standalone Android app** (React Native + Expo **SDK 58** (RN 0.88), expo-router). **No server, no Express, no remote DB.** The previous server-based design was removed completely in v2.0.0.
 - Design source of truth: `Pullr___Video___Audio_Downloader_UI-png.zip` (11 PNG screens). Tokens: `src/theme/tokens.js`.
-- **Latest build:** v2.5.6 (build 20).
+- **Latest build:** v2.5.7 (build 21).
 - **Verification status:** engine logic tested in Node with real FFmpeg + real SQLite (fake yt-dlp/MediaStore). **The Kotlin native module and the APK have NOT been compiled or run** (no Android SDK/network in the build sandbox). Expect first-build fixes. Not yet compared pixel-by-pixel with the designs.
 
 ## Architecture
@@ -86,6 +86,9 @@ Internet is used only to talk to the media platforms themselves (yt-dlp) and to 
 - Extract fallback: default client -> `youtube:player_client=android_vr` -> auto `update('stable')` once -> retry. Chosen client stored on job (`clientArgs`) so format ids match at download.
 - Download fallback plans: original selector -> generic height-based selector (MKV) -> generic + android_vr -> auto-update + retry. Final error keeps technical `error.detail` (shown on Details page + toast).
 - Tests added (`npm test`): comment parsing, comment-chapter e2e, fallback e2e, detail kept. NOT verified on a device.
+
+### v2.5.7 (build 21)
+- Kotlin `probeSize` (HttpURLConnection Range 0-0) preferred over fetch. `sizeInfo` last resort = tbr x duration flagged "~" (user complained about n/a). fmtPair: each value own unit. Removed WxH from OptionRow sub (duplicate of label).
 
 ### v2.5.6 (build 20)
 - resolveSizes validates probes (duplicates / implausible vs tbr x duration discarded). onProgress: `expected` streams from needsMerge, parts corrected from yt-dlp non-"~" figure, total null if unknown. `fmtPair` same-unit display. Reported bug: all resolutions same size + wrong % (likely bogus equal part sizes).

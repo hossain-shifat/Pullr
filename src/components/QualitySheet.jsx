@@ -15,7 +15,7 @@ export function OptionRow({ option, selected, onPress, thumbnail }) {
   const accent = audio ? colors.audio : colors.primary;
   const sub = audio
     ? [option.codec, option.sampleRate ? `${(option.sampleRate / 1000).toFixed(1)} kHz` : option.bitrate ? `~${option.bitrate} kbps` : null].filter(Boolean).join(' · ')
-    : [option.resolution, option.codec, option.fps ? `${option.fps} FPS` : null].filter(Boolean).join(' · ');
+    : [option.codec, option.fps ? `${option.fps} FPS` : null, option.needsMerge ? '+audio' : 'has audio'].filter(Boolean).join(' · ');
   const size = fmtOpt(option);
   return (
     <Pressable accessibilityRole="radio" accessibilityState={{ selected }} accessibilityLabel={`${option.label} ${option.container}`} onPress={onPress}
