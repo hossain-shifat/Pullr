@@ -86,7 +86,7 @@ export function DoneCard({ job, onMenu, onPress }) {
       <View style={{ flex: 1, gap: 6 }}>
         <T size={type.option} weight="semibold" numberOfLines={2} style={{ lineHeight: 20 }}>{job.displayName ? job.displayName.replace(/\.[A-Za-z0-9]{2,4}$/, '') : job.title}</T>
         <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
-          <Chip tone="primary" label={job.label} style={{ height: 24, justifyContent: 'center' }} />
+          <Chip tone="primary" label={job.media?.height ? `${job.media.height}p` : job.label} style={{ height: 24, justifyContent: 'center' }} />
           <Chip tone="neutral" label={job.container} style={{ height: 24, justifyContent: 'center' }} />
           {job.fileSize ? <Chip tone="neutral" label={fmtBytes(job.fileSize)} style={{ height: 24, justifyContent: 'center' }} /> : null}
         </View>

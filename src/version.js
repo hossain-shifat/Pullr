@@ -1,7 +1,16 @@
 // Single source of truth for the in-app version. Bump on EVERY code change (also app.json + package.json).
-export const APP_VERSION = '2.5.3';
-export const BUILD = 17;
+export const APP_VERSION = '2.5.5';
+export const BUILD = 19;
 export const RELEASE_NOTES = [
+  { version: '2.5.5', notes: [
+    'Sizes: only the listed streams are probed (faster, more reliable), 3 attempts each; extractor approximation shown with "~" if the server gives nothing.',
+    'Quality list sorted low to high; the highest is selected by default and your last choice is remembered.',
+  ] },
+  { version: '2.5.4', notes: [
+    'Quality list shows the real resolution (e.g. 1920x1080), codec and fps.',
+    'Downloading: expected total stays fixed; downloaded grows, remaining shrinks.',
+    'Completed downloads show the verified resolution and codecs read from the final file.',
+  ] },
   { version: '2.5.3', notes: [
     'Sizes: real size of every resolution is fetched while analysing; no estimates anywhere (unknown shows "Size n/a").',
     'Chapters: ffmpeg now finds all its libraries (fixes "libexpat.so.1 not found").',

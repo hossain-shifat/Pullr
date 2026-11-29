@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeProvider';
 import { sizes, type } from '../theme/tokens';
 import { useApp } from '../state/AppContext';
-import { fmtEst, fmtBytes } from '../lib/format';
+import { fmtOpt } from '../lib/format';
 import { Feather } from '@expo/vector-icons';
 import { T, Chip, ChaptersBadge, Button, IconButton, Radio, Thumb } from './Ui';
 
@@ -15,8 +15,8 @@ export function OptionRow({ option, selected, onPress, thumbnail }) {
   const accent = audio ? colors.audio : colors.primary;
   const sub = audio
     ? [option.codec, option.sampleRate ? `${(option.sampleRate / 1000).toFixed(1)} kHz` : option.bitrate ? `~${option.bitrate} kbps` : null].filter(Boolean).join(' · ')
-    : [option.codec, option.fps ? `${option.fps} FPS` : null, option.needsMerge ? '+audio' : 'has audio'].filter(Boolean).join(' · ');
-  const size = option.sizeExact ? fmtBytes(option.size) : fmtEst(option.size);
+    : [option.resolution, option.codec, option.fps ? `${option.fps} FPS` : null].filter(Boolean).join(' · ');
+  const size = fmtOpt(option);
   return (
     <Pressable accessibilityRole="radio" accessibilityState={{ selected }} accessibilityLabel={`${option.label} ${option.container}`} onPress={onPress}
       style={({ pressed }) => ({
@@ -50,7 +50,7 @@ export function SelectionSummary({ option, chapterCount }) {
   const { colors } = useTheme();
   if (!option) return <T size={type.body} color={colors.muted}>Select a quality</T>;
   const audio = option.kind === 'audio';
-  const size = option.sizeExact ? fmtBytes(option.size) : fmtEst(option.size);
+  const size = fmtOpt(option);
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1, flexWrap: 'wrap' }}>
@@ -89,7 +89,7 @@ export function QualitySheet({ visible, onClose }) {
             {data.options.audio.length ? <><SectionLabel>AUDIO</SectionLabel>
               {data.options.audio.map((o) => <OptionRow key={o.id} thumbnail={thumb} option={decorate(o)} selected={selectedId === o.id} onPress={() => setSelectedId(o.id)} />)}</> : null}
             {data.options.video.length ? <><SectionLabel>VIDEO</SectionLabel>
-              {data.options.video.map((o) => <OptionRow key={o.id} thumbnail={thumb} option={decorate(o)} selected={selectedId === o.id} onPress={() => setSelectedId(o.id)} />)}</> : null}
+              {[...data.options.video].sort((a, b) => a.height - b.height).map((o) => <OptionRow key={o.id} thumbnail={thumb} option={decorate(o)} selected={selectedId === o.id} onPress={() => setSelectedId(o.id)} />)}</> : null}
           </ScrollView>
           <View style={{ borderTopWidth: 1, borderTopColor: colors.line, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12 + insets.bottom, gap: 12, backgroundColor: colors.base100 }}>
             <SelectionSummary option={selectedOption} chapterCount={cc} />

@@ -228,19 +228,23 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     return info._comments;
   }
 
-  /** Real byte size of every listed stream (no estimates): ask the media server (Range 0-0 -> Content-Range, else HEAD). */
+  /** Real byte size of every stream that is LISTED (video pick + its audio, each audio option): ask the media server. */
   async function resolveSizes(info) {
     if (typeof fetch !== 'function') return;
-    const todo = (info.formats || []).filter((f) => f && /^https?:/.test(f.url || '') && !(f.filesize > 0) && !/[?&/]clen[=/]\d+/.test(f.url)
-      && (f.vcodec && f.vcodec !== 'none' || f.acodec && f.acodec !== 'none') && /^https?$/.test(f.protocol || 'https')).slice(0, 40);
+    const bo = buildOptions(info, { defaultFormat: settings.defaultFormat });
+    const ids = new Set();
+    for (const o of bo.video) { if (o.formatId) ids.add(String(o.formatId)); if (o.audioFormatId) ids.add(String(o.audioFormatId)); }
+    for (const o of bo.audio) if (o.formatId) ids.add(String(o.formatId));
+    const todo = (info.formats || []).filter((f) => f && ids.has(String(f.format_id)) && /^https?:/.test(f.url || '') && !(f.filesize > 0) && !/[?&/]clen[=/]\d+/.test(f.url));
+    const attempt = async (f, withHeaders) => {
+      const hdr = withHeaders ? { ...(f.http_headers || {}) } : {}; delete hdr['Accept-Encoding'];
+      try { const r = await fetch(f.url, { method: 'GET', headers: { ...hdr, Range: 'bytes=0-0' } }); const m = /\/(\d+)\s*$/.exec(r.headers.get('content-range') || ''); if (m && Number(m[1]) > 0) return Number(m[1]); const cl = Number(r.headers.get('content-length')); if (r.status === 200 && cl > 1e4) return cl; } catch { /* next */ }
+      try { const r = await fetch(f.url, { method: 'HEAD', headers: hdr }); const n = Number(r.headers.get('content-length')); if (r.ok && n > 1e4) return n; } catch { /* next */ }
+      return null;
+    };
     const probe = async (f) => {
-      const hdr = { ...(f.http_headers || {}) }; delete hdr['Accept-Encoding'];
-      const go = async () => {
-        try { const r = await fetch(f.url, { method: 'GET', headers: { ...hdr, Range: 'bytes=0-0' } }); const m = /\/(\d+)\s*$/.exec(r.headers.get('content-range') || ''); if (m && Number(m[1]) > 0) return Number(m[1]); } catch { /* try HEAD */ }
-        try { const r = await fetch(f.url, { method: 'HEAD', headers: hdr }); const n = Number(r.headers.get('content-length')); if (r.ok && n > 1e4) return n; } catch { /* unknown */ }
-        return null;
-      };
-      const n = await Promise.race([go(), new Promise((r) => setTimeout(() => r(null), 7000))]);
+      const go = async () => (await attempt(f, true)) || (await attempt(f, false)) || (await attempt(f, true));
+      const n = await Promise.race([go(), new Promise((r) => setTimeout(() => r(null), 12000))]);
       if (n) f.filesize = n;
     };
     await Promise.all(todo.map((f) => probe(f)));
@@ -282,7 +286,7 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
       channel: info.uploader || info.channel || null, sourceId: info.id || null, duration: info.duration || null,
       kind: opt.kind, optionId: opt.id, label: opt.label, container: opt.container, ext: opt.ext,
       vcodec: opt.kind === 'video' ? opt.codec : null, acodec: opt.kind === 'video' ? opt.audioCodec : opt.codec,
-      fps: opt.fps || null, bitrate: opt.bitrate || null, height: opt.height || null, clientArgs: info._clientArgs || null, selector: opt.selector, parts: opt.parts || null, needsMerge: !!opt.needsMerge,
+      fps: opt.fps || null, resolution: opt.resolution || null, bitrate: opt.bitrate || null, height: opt.height || null, clientArgs: info._clientArgs || null, selector: opt.selector, parts: opt.parts || null, needsMerge: !!opt.needsMerge,
       estSize: opt.size || null,
       status: 'queued', progress: 0, downloaded: 0, total: opt.size || null, speed: null, eta: null, error: null,
       createdAt: now(), completedAt: null,

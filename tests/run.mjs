@@ -31,6 +31,21 @@ const info = { duration: 12, formats: [
 const o = buildOptions(info);
 assert.deepEqual(o.video.map((v) => v.height), [1440, 1080, 360]);
 assert.equal(o.audio[2].size, null); // no real size known: never estimated
+{ // sizes: exact priority, no guesses, separate-stream sum, audio-only independent, resolution string
+  const mk = (extra) => ({ duration: 600, formats: [
+    { format_id: '140', ext: 'm4a', vcodec: 'none', acodec: 'mp4a.40.2', abr: 128, filesize: 9600000 },
+    { format_id: '137', ext: 'mp4', vcodec: 'avc1.640028', acodec: 'none', width: 1920, height: 1080, fps: 30, tbr: 4000, ...extra },
+    { format_id: '22', ext: 'mp4', vcodec: 'avc1.64001F', acodec: 'mp4a.40.2', width: 1280, height: 720, filesize_approx: 55e6, tbr: 900 } ] });
+  const a = buildOptions(mk({ filesize: 300e6 }));
+  const v1080 = a.video.find((x) => x.height === 1080);
+  assert.equal(v1080.size, 309600000); assert.equal(v1080.sizeExact, true); assert.deepEqual(v1080.parts, [300e6, 9.6e6]);
+  assert.equal(v1080.resolution, '1920×1080'); assert.equal(v1080.selector, '137+140');
+  assert.equal(a.video.find((x) => x.height === 720).size, 55e6); assert.equal(a.video.find((x) => x.height === 720).sizeExact, false); // approx-only: shown with ~
+  const b = buildOptions(mk({ url: 'https://x/vp?clen=250000000' }));
+  assert.equal(b.video.find((x) => x.height === 1080).size, 259600000); // clen from URL
+  assert.equal(a.audio[0].size, 9600000); // audio-only: its own size, not the video's
+  assert.equal(buildOptions(mk({})).video.find((x) => x.height === 1080).size, null); // nothing known: null, never estimated from tbr
+}
 assert.deepEqual(o.video.find((v) => v.height === 1080).parts, [224e6, 17e6]);
 assert.ok(buildOptions(info, { defaultFormat: 'mkv' }).video.every((v) => v.container === 'MKV'));
 const c = buildCanonical({ duration: 100, chapters: [{ title: 'B', start_time: 40, end_time: 80 }, { title: '', start_time: 0 }, { title: 'dup', start_time: 40 }, { title: 'late', start_time: 500 }] });

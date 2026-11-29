@@ -30,7 +30,7 @@ export function AppProvider({ children }) {
   const [downloads, setDownloads] = useState({ active: [], completed: [] });
   const [downloadsLoaded, setDownloadsLoaded] = useState(false);
   const [media, setMedia] = useState({ status: 'idle', url: null, data: null, error: null, source: null });
-  const [selectedId, setSelectedId] = useState(null);
+  const [selectedId, setSelectedIdRaw] = useState(null);
   const [linkQueue, setLinkQueue] = useState([]);
   const [creating, setCreating] = useState(false);
   const [toast, setToast] = useState(null);
@@ -167,7 +167,7 @@ export function AppProvider({ children }) {
     if (c.status === 'invalid') { setMedia({ status: 'error', url: rawUrl, data: null, error: { code: 'INVALID_URL', message: 'That does not look like a valid link.' }, source }); return; }
     const seq = ++analyzeSeq.current;
     setLinkQueue(queue);
-    setSelectedId(null);
+    setSelectedIdRaw(null);
     setMedia({ status: 'analyzing', url: c.url, data: null, error: null, source, preview: null });
     if (/^https?:\/\/([^/]+\.)?(youtube\.com|youtu\.be)\//i.test(c.url)) { // instant title + thumbnail while yt-dlp works
       (async () => {
@@ -183,7 +183,15 @@ export function AppProvider({ children }) {
       const data = await engine.extract(c.url);
       if (seq !== analyzeSeq.current) return;
       setMedia({ status: 'ready', url: data.url, data, error: null, source });
-      setSelectedId(data.defaults.video || data.defaults.audio);
+      { // default: the previously chosen quality (nearest not above), else the highest
+        const vids = [...data.options.video].sort((a, b) => b.height - a.height);
+        const lastH = prefsRef.current.lastHeight;
+        let pick = null;
+        if (prefsRef.current.lastKind === 'audio' && data.options.audio.length) pick = data.options.audio[0];
+        else if (vids.length) pick = (lastH && (vids.find((v) => v.height === lastH) || vids.find((v) => v.height < lastH))) || vids[0];
+        else pick = data.options.audio[0] || null;
+        setSelectedIdRaw(pick ? pick.id : (data.defaults.video || data.defaults.audio));
+      }
       showToast('Analysis complete', 'success');
     } catch (e) {
       if (seq !== analyzeSeq.current) return;
@@ -201,7 +209,7 @@ export function AppProvider({ children }) {
   const clearMedia = useCallback(() => {
     analyzeSeq.current++;
     setMedia({ status: 'idle', url: null, data: null, error: null, source: null });
-    setSelectedId(null);
+    setSelectedIdRaw(null);
     setLinkQueue([]);
   }, []);
 
@@ -215,6 +223,11 @@ export function AppProvider({ children }) {
   }, [analyze, clearMedia]);
 
   const allOptions = useMemo(() => (media.data ? [...media.data.options.audio, ...media.data.options.video] : []), [media.data]);
+  const setSelectedId = useCallback((id) => {
+    setSelectedIdRaw(id);
+    const o = allOptions.find((x) => x.id === id);
+    if (o) setPrefs(o.kind === 'audio' ? { lastKind: 'audio' } : { lastKind: 'video', lastHeight: o.height });
+  }, [allOptions, setPrefs]);
   const selectedOption = useMemo(() => allOptions.find((o) => o.id === selectedId) || null, [allOptions, selectedId]);
 
   const startDownload = useCallback(async () => {

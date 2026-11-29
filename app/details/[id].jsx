@@ -127,6 +127,7 @@ export default function Details() {
               <View style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: colors.line }}>
                 <Metric icon="arrow-down" label="SPEED" value={speed || '—'} />
                 <Metric icon="hard-drive" label="DOWNLOADED" value={sizeTxt} border />
+                <Metric icon="download" label="REMAINING" value={job.total > 0 ? (fmtBytes(Math.max(0, job.total - (job.downloaded || 0))) || '0 B') : '—'} border />
                 <Metric icon="clock" label="TIME LEFT" value={eta ? eta.replace(' left', '') : '—'} border />
               </View>
               {job.error?.message ? <View style={{ padding: 16, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.line, flexDirection: 'row', gap: 8 }}><Feather name="alert-circle" size={16} color={colors.error} style={{ marginTop: 2 }} /><T size={type.body} color={colors.error} style={{ flex: 1 }}>{job.error.message}</T></View> : null}
@@ -163,10 +164,11 @@ export default function Details() {
           <Section title="FILE">
             <Card>
               <Line icon="film" label="Quality" value={job.label} />
+              <Line icon="maximize" label={done && job.media?.width ? 'Actual resolution' : 'Resolution'} value={job.media?.width ? `${job.media.width}×${job.media.height}${job.media.height && job.height && Math.abs(job.media.height - job.height) > 8 ? ` (selected ${job.label})` : ''}` : job.resolution || null} />
               <Line icon="package" label="Format" value={job.container} />
               <Line icon="video" label="Video codec" value={job.media?.videoCodec || job.vcodec} />
               <Line icon="volume-2" label="Audio codec" value={job.media?.audioCodec || job.acodec} />
-              <Line icon="database" label="Size" value={job.fileSize ? fmtBytes(job.fileSize) : job.estSize ? `~${fmtBytes(job.estSize)} (estimated)` : 'Unavailable'} />
+              <Line icon="database" label="Size" value={job.fileSize ? fmtBytes(job.fileSize) : job.estSize ? `${fmtBytes(job.estSize)} (expected)` : 'Unavailable'} />
               <Line icon="clock" label="Duration" value={job.duration ? fmtDuration(job.duration) : null} />
               <Line icon="folder" label="Location" value={done ? (job.location || (job.kind === 'video' ? 'Movies/Pullr' : 'Music/Pullr')) : null} last />
             </Card>

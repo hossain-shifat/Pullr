@@ -4,7 +4,7 @@ import { useTheme } from '../theme/ThemeProvider';
 import { sizes, type } from '../theme/tokens';
 import { useApp } from '../state/AppContext';
 import { useLayout } from '../hooks/useLayout';
-import { fmtEst } from '../lib/format';
+import { fmtOpt } from '../lib/format';
 import { T, Chip, ChaptersBadge, Button, Radio, Card } from './Ui';
 import { SelectionSummary } from './QualitySheet';
 
@@ -35,7 +35,7 @@ function Group({ color, label, count }) {
 function Row({ o, cols, desktop, selected, onPress, chapterCount }) {
   const { colors } = useTheme();
   const audio = o.kind === 'audio';
-  const size = fmtEst(o.size);
+  const size = fmtOpt(o);
   const sub = desktop ? (audio ? 'audio only' : o.needsMerge ? 'merges audio' : 'has audio')
     : [audio ? 'audio only' : o.needsMerge ? 'merges audio' : 'has audio', o.codec, audio ? (o.bitrate ? `~${o.bitrate} kbps` : null) : o.fps ? `${o.fps} FPS` : null].filter(Boolean).join(' · ');
   const cell = (k) => {
@@ -68,7 +68,7 @@ export function FormatTable() {
   const cc = data.chapters.count;
   const audio = data.options.audio, video = data.options.video;
   const total = audio.length + video.length;
-  const dest = selectedOption && fmtEst(selectedOption.size);
+  const dest = selectedOption && fmtOpt(selectedOption);
   return (
     <Card style={{ flex: 1, borderRadius: sizes.radiusPanel }}>
       <View style={{ height: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: colors.line }}>
@@ -89,7 +89,7 @@ export function FormatTable() {
         {filter !== 'video' && audio.length ? <><Group color={colors.audio} label="AUDIO" count={audio.length} />
           {audio.map((o) => <Row key={o.id} o={o} cols={cols} desktop={desktop} chapterCount={cc} selected={selectedId === o.id} onPress={() => setSelectedId(o.id)} />)}</> : null}
         {filter !== 'audio' && video.length ? <><Group color={colors.primary} label="VIDEO" count={video.length} />
-          {video.map((o) => <Row key={o.id} o={o} cols={cols} desktop={desktop} chapterCount={cc} selected={selectedId === o.id} onPress={() => setSelectedId(o.id)} />)}</> : null}
+          {[...video].sort((a, b) => a.height - b.height).map((o) => <Row key={o.id} o={o} cols={cols} desktop={desktop} chapterCount={cc} selected={selectedId === o.id} onPress={() => setSelectedId(o.id)} />)}</> : null}
       </ScrollView>
       <View style={{ borderTopWidth: 1, borderTopColor: colors.line, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 16 }}>
         <View style={{ flex: 1, gap: 4 }}>

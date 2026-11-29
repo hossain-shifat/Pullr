@@ -2,12 +2,13 @@
 // missing sizes stay null, resolutions not present are never listed.
 
 // Size of one format: { n, exact }. Only REAL byte counts are used (filesize, probed Content-Length, or YouTube clen=).
-// No bitrate x duration guesses and no filesize_approx: unknown stays null ("Size n/a").
+// Last resort: the extractor's own filesize_approx (marked "~"). No bitrate x duration guesses: unknown stays null.
 const clenOf = (f) => { const m = /[?&/]clen[=/](\d+)/.exec(String(f?.url || '')); return m ? Number(m[1]) : null; };
 const sizeInfo = (f) => {
   if (Number.isFinite(f?.filesize) && f.filesize > 0) return { n: f.filesize, exact: true };
   const c = clenOf(f);
   if (c) return { n: c, exact: true };
+  if (Number.isFinite(f?.filesize_approx) && f.filesize_approx > 0) return { n: f.filesize_approx, exact: false }; // extractor's own approximation, shown with "~"
   return { n: null, exact: false };
 };
 const hasVideo = (f) => f.vcodec && f.vcodec !== 'none';
@@ -53,6 +54,7 @@ export function buildOptions(info, { defaultFormat = 'mp4' } = {}) {
     seen.add(key);
     audioOpts.push({
       id: `a:${f.format_id}`,
+      formatId: f.format_id,
       kind: 'audio',
       container: container.toUpperCase(),
       ext: container,
@@ -103,6 +105,10 @@ export function buildOptions(info, { defaultFormat = 'mp4' } = {}) {
       id: `v:${height}:${pick.format_id}`,
       kind: 'video',
       height,
+      width: pick.width || null,
+      resolution: pick.width ? `${pick.width}×${height}` : null,
+      formatId: pick.format_id,
+      audioFormatId: audio ? audio.format_id : null,
       label: `${height}p`,
       container: container.toUpperCase(),
       ext: container,

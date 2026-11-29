@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { useTheme } from '../theme/ThemeProvider';
 import { sizes, type } from '../theme/tokens';
-import { fmtDuration, fmtViews, fmtTimestamp, fmtEst } from '../lib/format';
+import { fmtDuration, fmtViews, fmtTimestamp, fmtOpt } from '../lib/format';
 import { T, Chip, Thumb, Card, ChaptersBadge, IconButton } from './Ui';
 
 export function SourceRow({ media, onClear, status, newLinkLabel }) {
@@ -123,8 +123,8 @@ export function QuickPick({ data, selectedId, onSelect }) {
     <View style={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 16, gap: 10, borderTopWidth: 1, borderTopColor: colors.line }}>
       <T size={type.label} weight="bold" color={colors.muted} style={{ letterSpacing: 1 }}>QUICK PICK</T>
       <View style={{ flexDirection: 'row', gap: 10 }}>
-        {bestVideo ? <Item opt={bestVideo} title="Best video" icon="film" sub={`${bestVideo.label}${fmtEst(bestVideo.size) ? ` · ${fmtEst(bestVideo.size)}` : ''}`} /> : null}
-        {audio ? <Item opt={audio} title="Audio only" icon="music" audioTone sub={`${audio.codec || audio.container}${fmtEst(audio.size) ? ` · ${fmtEst(audio.size)}` : ''}`} /> : null}
+        {bestVideo ? <Item opt={bestVideo} title="Best video" icon="film" sub={`${bestVideo.label}${fmtOpt(bestVideo) ? ` · ${fmtOpt(bestVideo)}` : ''}`} /> : null}
+        {audio ? <Item opt={audio} title="Audio only" icon="music" audioTone sub={`${audio.codec || audio.container}${fmtOpt(audio) ? ` · ${fmtOpt(audio)}` : ''}`} /> : null}
       </View>
     </View>
   );

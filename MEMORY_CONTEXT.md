@@ -5,7 +5,7 @@
 ## Current state
 - **Standalone Android app** (React Native + Expo **SDK 58** (RN 0.88), expo-router). **No server, no Express, no remote DB.** The previous server-based design was removed completely in v2.0.0.
 - Design source of truth: `Pullr___Video___Audio_Downloader_UI-png.zip` (11 PNG screens). Tokens: `src/theme/tokens.js`.
-- **Latest build:** v2.5.3 (build 17).
+- **Latest build:** v2.5.5 (build 19).
 - **Verification status:** engine logic tested in Node with real FFmpeg + real SQLite (fake yt-dlp/MediaStore). **The Kotlin native module and the APK have NOT been compiled or run** (no Android SDK/network in the build sandbox). Expect first-build fixes. Not yet compared pixel-by-pixel with the designs.
 
 ## Architecture
@@ -86,6 +86,14 @@ Internet is used only to talk to the media platforms themselves (yt-dlp) and to 
 - Extract fallback: default client -> `youtube:player_client=android_vr` -> auto `update('stable')` once -> retry. Chosen client stored on job (`clientArgs`) so format ids match at download.
 - Download fallback plans: original selector -> generic height-based selector (MKV) -> generic + android_vr -> auto-update + retry. Final error keeps technical `error.detail` (shown on Details page + toast).
 - Tests added (`npm test`): comment parsing, comment-chapter e2e, fallback e2e, detail kept. NOT verified on a device.
+
+### v2.5.5 (build 19)
+- resolveSizes probes only listed format ids (<=~12), 12s timeout, 3 attempts (range GET w/ headers, w/o, HEAD). sizeInfo falls back to filesize_approx (marked "~", `fmtOpt`). Still no tbr estimates.
+- UI sorts video low->high; AppContext default = prefs.lastHeight (nearest not above) else highest; `setSelectedId` wrapper stores lastKind/lastHeight in prefs.
+
+### v2.5.4 (build 18)
+- Options: `resolution` (WxH), `formatId`, `audioFormatId`. Details: REMAINING metric, Actual resolution from `job.media` (ffmpeg probe of final file); DoneCard chip uses actual height.
+- Policy kept: NO estimated sizes (user rule overrides the prompt's bitrate fallback). Tests added for exact/clen/approx/null sizes.
 
 ### v2.5.3 (build 17)
 - Real sizes only: `resolveSizes` (Range 0-0 -> Content-Range / HEAD) at analyze; `sizeInfo` no estimates; fmtEst = fmtBytes.
