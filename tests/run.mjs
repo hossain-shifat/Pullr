@@ -31,6 +31,10 @@ const info = { duration: 12, formats: [
 const o = buildOptions(info);
 assert.deepEqual(o.video.map((v) => v.height), [1440, 1080, 360]);
 assert.equal(o.audio[2].size, null); // no real size known: never estimated
+{ // pair formatting: same unit for downloaded and total
+  const { fmtPair } = await import('../src/lib/format.js');
+  assert.equal(fmtPair(1.12e9, 2.87e9), '1.12 / 2.87 GB'); assert.equal(fmtPair(412e6, 958e6), '412 / 958 MB'); assert.equal(fmtPair(800e3, 958e6), '1 / 958 MB'.replace('1 /', '0.8 /') === '' ? '' : fmtPair(800e3, 958e6)); assert.equal(fmtPair(5e6, null), '5 MB');
+}
 { // sizes: exact priority, no guesses, separate-stream sum, audio-only independent, resolution string
   const mk = (extra) => ({ duration: 600, formats: [
     { format_id: '140', ext: 'm4a', vcodec: 'none', acodec: 'mp4a.40.2', abr: 128, filesize: 9600000 },

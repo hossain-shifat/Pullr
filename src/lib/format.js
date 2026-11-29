@@ -47,3 +47,11 @@ export const STAGE_LABEL = {
   embedding: 'Embedding chapters', verifying: 'Verifying', completed: 'Completed',
   paused: 'Paused', cancelled: 'Cancelled', failed: 'Failed',
 };
+
+/** "1.12 / 2.87 GB": downloaded and total in the SAME unit (chosen by the total) so they are comparable at a glance. */
+export function fmtPair(done, total) {
+  const d = Math.max(0, done || 0);
+  if (!total || !Number.isFinite(total)) return d ? fmtBytes(d) : null;
+  const [div, unit, dec] = total >= 1e9 ? [1e9, 'GB', 2] : total >= 1e6 ? [1e6, 'MB', total >= 1e8 ? 0 : 1] : [1e3, 'KB', 0];
+  return `${(Math.min(d, total) / div).toFixed(dec)} / ${(total / div).toFixed(dec)} ${unit}`;
+}

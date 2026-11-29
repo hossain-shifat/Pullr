@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useTheme } from '../theme/ThemeProvider';
 import { sizes, type } from '../theme/tokens';
-import { fmtBytes, fmtDuration, fmtEta, fmtRelativeDay, fmtSpeed, STAGE_LABEL } from '../lib/format';
+import { fmtBytes, fmtDuration, fmtEta, fmtRelativeDay, fmtSpeed, STAGE_LABEL, fmtPair } from '../lib/format';
 import { T, Chip, Thumb, ProgressBar } from './Ui';
 
 const MenuButton = ({ onPress }) => {
@@ -46,7 +46,7 @@ export function ActiveCard({ job, onMenu, onAction, onPress }) {
   const paused = job.status === 'paused';
   const downloading = job.status === 'downloading';
   const speed = downloading ? fmtSpeed(job.speed) : null;
-  const sizeTxt = job.total ? `${fmtBytes(job.downloaded) || '0 B'} / ${fmtBytes(job.total)}` : job.downloaded ? fmtBytes(job.downloaded) : '—';
+  const sizeTxt = fmtPair(job.downloaded, job.total) || '—';
   const eta = downloading ? fmtEta(job.eta) : null;
   const stage = job.status === 'failed' ? 'Failed' : job.status === 'cancelled' ? 'Cancelled' : paused ? 'Paused' : downloading ? (speed || (job.progress > 0 ? 'Downloading' : 'Connecting…')) : STAGE_LABEL[job.status];
   const barColor = job.status === 'failed' ? colors.error : paused ? colors.muted : colors.primary;

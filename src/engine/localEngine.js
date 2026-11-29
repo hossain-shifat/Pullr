@@ -1,7 +1,7 @@
 import { buildOptions } from './lib/formats';
 import { buildCanonical, toFfmetadata, parseCommentChapters } from './lib/chapters';
 import { EngineError, classifyYtdlpError, errorDetail } from './lib/errors';
-import { fmtSpeed, fmtBytes } from '../lib/format';
+import { fmtSpeed, fmtBytes, fmtPair } from '../lib/format';
 import { parseUrlLite } from './lib/urlCheck';
 import { parseFfmpegInfo, compareChapters } from './lib/ffmpegParse';
 import { safeName, mimeFor, extOf } from './lib/names';
@@ -100,7 +100,7 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     const title = live.length > 1 ? `${live.length} downloads in progress` : one.title;
     let text; let progress = -1;
     if (one.status === 'downloading' && one.progress > 0) {
-      const size = one.total ? `${fmtBytes(one.downloaded) || '0 B'} / ${fmtBytes(one.total)}` : fmtBytes(one.downloaded);
+      const size = fmtPair(one.downloaded, one.total);
       const eta = one.eta != null ? (one.eta < 60 ? `${one.eta}s left` : one.eta < 3600 ? `${Math.round(one.eta / 60)}m left` : `${(one.eta / 3600).toFixed(1)}h left`) : null;
       text = [`${one.progress}%`, fmtSpeed(one.speed), size, eta].filter(Boolean).join(' · ');
       progress = live.length > 1 ? Math.round(live.reduce((a, j) => a + (j.progress || 0), 0) / live.length) : one.progress;
@@ -143,24 +143,29 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     }
     const curTotal = Number(m[2]) * UNIT[m[3]];
     const pct = Number(m[1]);
+    const approx = /of\s+~/.test(line);
     rt.lastTotal = curTotal;
-    const parts = j.parts || [];
-    const idx = Math.max(0, rt.streamIndex - 1);
-    if (parts.length && parts.every((x) => x != null)) {
-      // Exact byte counts known up front (filesize / clen): fixed total, no jumping numbers.
+    const expected = j.needsMerge ? 2 : 1; // number of network streams
+    const idx = Math.max(0, Math.min(expected - 1, rt.streamIndex - 1));
+    if (!Array.isArray(j.parts)) j.parts = [];
+    while (j.parts.length < expected) j.parts.push(null);
+    // yt-dlp's own (non-"~") size of the stream it is downloading is the truth: fix a wrong/missing plan once, early.
+    if (!approx && curTotal > 0 && (j.parts[idx] == null || Math.abs(curTotal - j.parts[idx]) / j.parts[idx] > 0.03)) j.parts[idx] = Math.round(curTotal);
+    const parts = j.parts;
+    const allKnown = parts.every((x) => x != null);
+    if (allKnown) {
+      // Fixed total: sum of every stream. downloaded = finished streams + this stream's share.
       j.total = parts.reduce((a, b) => a + b, 0);
-      j.downloaded = Math.round(parts.slice(0, idx).reduce((a, b) => a + b, 0) + (pct / 100) * (parts[idx] ?? curTotal));
+      j.downloaded = Math.round(parts.slice(0, idx).reduce((a, b) => a + b, 0) + (pct / 100) * parts[idx]);
     } else {
-      // Fallback: yt-dlp's own numbers + planned size of streams still to come.
       j.downloaded = Math.round(rt.base + (pct / 100) * curTotal);
-      const later = parts.slice(rt.streamIndex);
-      j.total = Math.round(rt.base + curTotal + later.reduce((a, b) => a + (b || 0), 0)) || null;
+      const later = parts.slice(idx + 1);
+      j.total = later.some((x) => x == null) ? null : Math.round(rt.base + curTotal + later.reduce((a, b) => a + b, 0)); // never invent: unknown total stays null
     }
-    const unknownLater = !(parts.length && parts.every((x) => x != null)) && parts.slice(rt.streamIndex).some((x) => x == null) && rt.streamIndex < Math.max(1, parts.length);
-    // Hold at 99 until the LAST stream finishes; then show a real 100% (status flips to merging at 100 next).
-    const lastStream = rt.streamIndex >= Math.max(1, parts.length) && pct >= 99.9;
-    const cap = lastStream ? 100 : unknownLater ? 90 : 99;
-    j.progress = j.total ? Math.min(cap, Math.floor((j.downloaded / j.total) * 100)) : Math.min(cap, Math.floor(pct));
+    const lastStream = rt.streamIndex >= expected && pct >= 99.9;
+    const cap = lastStream ? 100 : 99;
+    // Percent of the WHOLE job (all streams). Unknown total: use the stream-weighted percent.
+    j.progress = j.total ? Math.min(cap, Math.floor((j.downloaded / j.total) * 100)) : Math.min(cap, Math.floor((((rt.streamIndex - 1) + pct / 100) / expected) * 100));
     if (lastStream) j.progress = 100;
     const sp = line.match(/at\s+([\d.]+)\s*(B|KiB|MiB|GiB)\/s/);
     let speed = sp ? Number(sp[1]) * UNIT[sp[2]] : null;
@@ -242,12 +247,23 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
       try { const r = await fetch(f.url, { method: 'HEAD', headers: hdr }); const n = Number(r.headers.get('content-length')); if (r.ok && n > 1e4) return n; } catch { /* next */ }
       return null;
     };
+    const probed = [];
     const probe = async (f) => {
       const go = async () => (await attempt(f, true)) || (await attempt(f, false)) || (await attempt(f, true));
       const n = await Promise.race([go(), new Promise((r) => setTimeout(() => r(null), 12000))]);
-      if (n) f.filesize = n;
+      if (n) probed.push({ f, n });
     };
     await Promise.all(todo.map((f) => probe(f)));
+    // Sanity: different formats never have the identical byte size, and a size must be plausible for the bitrate.
+    // Otherwise the server answered with something that is not the media size: discard rather than show a wrong number.
+    const counts = new Map(); for (const { n } of probed) counts.set(n, (counts.get(n) || 0) + 1);
+    const dur = Number(info.duration) || 0;
+    for (const { f, n } of probed) {
+      if (counts.get(n) > 1) continue;
+      const kbps = Number(f.tbr) || (Number(f.vbr) || 0) + (Number(f.abr) || 0);
+      if (kbps > 0 && dur > 0) { const guess = (kbps * 125) * dur; if (n < guess * 0.1 || n > guess * 5) continue; }
+      f.filesize = n;
+    }
   }
 
   async function extract(url, refresh = false) {
@@ -458,7 +474,7 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
       const plan = plans[i];
       if (i > 0) { // new plan = new formats: fresh counters. Finished streams / outputs on disk are KEPT (never wipe progress).
         Object.assign(rt, { base: 0, lastTotal: 0, streamIndex: 0, lastBytes: null, speed: null });
-        Object.assign(job, { progress: 0, downloaded: 0, parts: null, ext: plan.ext, container: plan.ext.toUpperCase() });
+        Object.assign(job, { progress: 0, downloaded: 0, total: null, parts: null, needsMerge: job.kind === 'video', ext: plan.ext, container: plan.ext.toUpperCase() });
         try { for (const n of (await fs.readDir(job.tmpDir)).filter((x) => FINAL_RE.test(x))) await fs.remove(`${job.tmpDir}${n}`); } catch { /* ignore */ }
       }
       try {

@@ -9,7 +9,7 @@ import { sizes, type } from '../../src/theme/tokens';
 import { engine } from '../../src/engine';
 import { useApp } from '../../src/state/AppContext';
 import { T, Chip, Thumb, Card, Button, IconButton, ProgressBar } from '../../src/components/Ui';
-import { fmtBytes, fmtDuration, fmtEta, fmtSpeed, STAGE_LABEL } from '../../src/lib/format';
+import { fmtBytes, fmtDuration, fmtEta, fmtSpeed, STAGE_LABEL, fmtPair } from '../../src/lib/format';
 import { PlayerModal } from '../../src/components/PlayerModal';
 import { ChapterTimeline, ChaptersSheet } from '../../src/components/MediaCard';
 import { openJobFile, shareJobFile } from '../../src/lib/fileActions';
@@ -87,7 +87,7 @@ export default function Details() {
   const failed = status === 'failed' || status === 'cancelled';
   const isLive = LIVE.includes(status) || status === 'paused';
   const speed = status === 'downloading' ? fmtSpeed(job?.speed) : null;
-  const sizeTxt = job?.total ? `${fmtBytes(job.downloaded) || '0 B'} / ${fmtBytes(job.total)}` : job?.downloaded ? fmtBytes(job.downloaded) : '—';
+  const sizeTxt = fmtPair(job?.downloaded, job?.total) || '—';
   const eta = status === 'downloading' ? fmtEta(job?.eta) : null;
   const tone = status === 'failed' ? colors.error : status === 'paused' ? colors.muted : colors.primary;
 
