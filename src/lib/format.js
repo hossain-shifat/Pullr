@@ -53,8 +53,8 @@ export function fmtPair(done, total) {
   const d = Math.max(0, done || 0);
   if (!total || !Number.isFinite(total)) return d ? fmtBytes(d) : null;
   const dn = Math.min(d, total);
-  // Never a KB value next to an MB/GB total (it looked like a wrong size): below 1 MB show "0.01 MB".
-  const left = total >= 1e6 && dn < 1e6 ? `${(dn / 1e6).toFixed(2)} MB` : fmtBytes(dn) || '0 B';
+  // Never a KB value next to an MB/GB total (it looked like a wrong size): below 1 MB show "1 MB" (0 MB when nothing yet).
+  const left = total >= 1e6 && dn < 1e6 ? `${dn > 0 ? 1 : 0} MB` : fmtBytes(dn) || '0 B';
   return `${left} / ${fmtBytes(total)}`;
 }
 

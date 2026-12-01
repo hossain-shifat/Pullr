@@ -1,7 +1,11 @@
 // Single source of truth for the in-app version. Bump on EVERY code change (also app.json + package.json).
-export const APP_VERSION = '2.6.6';
-export const BUILD = 28;
+export const APP_VERSION = '2.6.7';
+export const BUILD = 29;
 export const RELEASE_NOTES = [
+  { version: '2.6.7', notes: [
+    'Downloading card: downloaded amount under 1 MB shows "1 MB" (no 0.01 MB).',
+    'Downloading card: total matches the quality sheet from the start ("~" only while it is still an estimate), then switches once to the real size.',
+  ] },
   { version: '2.6.6', notes: [
     'Downloading card: downloaded amount never shows KB next to an MB/GB total (0.01 MB / 16 MB).',
     'Progress: each stream is matched to its planned size, so audio-before-video downloads no longer mix up the total or percent.',

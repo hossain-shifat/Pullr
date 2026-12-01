@@ -1,6 +1,6 @@
 {
   "name": "pullr",
-  "version": "2.6.6",
+  "version": "2.6.7",
   "private": true,
   "main": "expo-router/entry",
   "scripts": {

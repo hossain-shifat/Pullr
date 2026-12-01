@@ -314,7 +314,7 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
       kind: opt.kind, optionId: opt.id, label: opt.label, container: opt.container, ext: opt.ext,
       vcodec: opt.kind === 'video' ? opt.codec : null, acodec: opt.kind === 'video' ? opt.audioCodec : opt.codec,
       fps: opt.fps || null, resolution: opt.resolution || null, bitrate: opt.bitrate || null, height: opt.height || null, clientArgs: info._clientArgs || null, selector: opt.selector, parts: opt.parts || null, needsMerge: !!opt.needsMerge,
-      estSize: opt.size || null,
+      estSize: opt.size || null, estExact: !!opt.sizeExact,
       status: 'queued', progress: 0, downloaded: 0, total: opt.sizeExact && opt.size ? opt.size : null, speed: null, eta: null, error: null,
       createdAt: now(), completedAt: null,
       contentUri: null, location: null, displayName: null, mime: null, fileSize: null, tmpDir: `${fs.tmpRoot}${id}/`,

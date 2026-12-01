@@ -46,7 +46,8 @@ export function ActiveCard({ job, onMenu, onAction, onPress }) {
   const paused = job.status === 'paused';
   const downloading = job.status === 'downloading';
   const speed = downloading ? fmtSpeed(job.speed) : null;
-  const sizeTxt = fmtPair(job.downloaded, job.total) || '—';
+  // Total = the real size once known; until then the same size the quality sheet showed (with its "~" when it was an estimate).
+  const sizeTxt = (job.total ? fmtPair(job.downloaded, job.total) : job.estSize ? `${fmtPair(job.downloaded, job.estSize)}`.replace(' / ', job.estExact ? ' / ' : ' / ~') : fmtPair(job.downloaded, null)) || '—';
   const eta = downloading ? (fmtEta(job.eta) || (job.progress > 0 ? 'Calculating time…' : null)) : null;
   const stage = job.status === 'failed' ? 'Failed' : job.status === 'cancelled' ? 'Cancelled' : paused ? 'Paused' : downloading ? (speed || (job.progress > 0 ? 'Downloading' : 'Connecting…')) : STAGE_LABEL[job.status];
   const barColor = job.status === 'failed' ? colors.error : paused ? colors.muted : colors.primary;

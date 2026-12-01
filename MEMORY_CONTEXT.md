@@ -221,3 +221,6 @@ Internet is used only to talk to the media platforms themselves (yt-dlp) and to 
 ## v2.6.6 (build 28)
 - onProgress: stream idx matched by reported size to planned parts (rt.done/rt.cur) so audio-first order cannot corrupt total/downloaded.
 - fmtPair: <1 MB shown as "0.01 MB" when total >= 1 MB. Probe deadline 6 s.
+
+## v2.6.7 (build 29)
+- fmtPair: <1 MB downloaded shows "1 MB". Card total: job.total, else job.estSize (job.estExact false -> "~") so it matches the modal.
