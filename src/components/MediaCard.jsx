@@ -133,16 +133,16 @@ export function QuickPick({ data, selectedId, onSelect }) {
 /** Vertical timeline: fixed-width tabular timestamps, titles wrap to 2 lines, dot + connecting line. */
 export function ChapterTimeline({ list }) {
   const { colors } = useTheme();
-  const DOT_Y = 18;
+  const DOT_Y = 20;
   return (
     <View>
       {list.map((c, i) => {
         const first = i === 0; const last = i === list.length - 1;
         return (
           <View key={i} style={{ flexDirection: 'row', minHeight: 40 }}>
-            <View style={{ width: 16, alignItems: 'center' }}>
+            <View style={{ width: 24, alignItems: 'center' }}>
               {!(first && last) ? <View style={[{ position: 'absolute', width: 2, backgroundColor: colors.line }, first ? { top: DOT_Y, bottom: 0 } : last ? { top: 0, height: DOT_Y } : { top: 0, bottom: 0 }]} /> : null}
-              <View style={{ marginTop: DOT_Y - 4, width: 8, height: 8, borderRadius: 4, backgroundColor: first ? colors.chapters : colors.muted }} />
+              <View style={{ marginTop: DOT_Y - 11, width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: first ? colors.chapters : colors.base300, borderWidth: first ? 0 : 1, borderColor: colors.line }}><T size={11} weight="bold" color={first ? colors.base100 : colors.muted}>{i + 1}</T></View>
             </View>
             <View style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 10, paddingLeft: 8 }}>
               <T size={type.body} weight="medium" color={first ? colors.chapters : colors.muted} style={{ width: 62, lineHeight: 20, fontVariant: ['tabular-nums'] }}>{fmtTimestamp(c.startTime)}</T>
@@ -194,18 +194,8 @@ export function ChaptersSheet({ visible, onClose, chapters }) {
         {last?.endTime ? <Chip tone="neutral" icon="clock" label={fmtTimestamp(last.endTime)} /> : null}
         <Chip tone="success" icon="check" label="Will be embedded" />
       </View>
-      <View style={{ borderRadius: sizes.radiusCard, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.base100, overflow: 'hidden' }}>
-        {list.map((c, i) => (
-          <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: 14, paddingVertical: 10, borderTopWidth: i ? 1 : 0, borderTopColor: colors.line }}>
-            <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: i === 0 ? colors.chaptersBg : colors.base300, alignItems: 'center', justifyContent: 'center' }}>
-              <T size={12} weight="bold" color={i === 0 ? colors.chapters : colors.muted}>{i + 1}</T>
-            </View>
-            <T size={type.body} weight="semibold" color={colors.chapters} style={{ width: 60, fontVariant: ['tabular-nums'] }}>{fmtTimestamp(c.startTime)}</T>
-            <T size={type.body} numberOfLines={2} style={{ flex: 1, lineHeight: 20 }}>{c.title}</T>
-          </View>
-        ))}
-        {!list.length ? <T color={colors.muted} style={{ padding: 20, textAlign: 'center' }}>No chapters</T> : null}
-      </View>
+      <ChapterTimeline list={list} />
+      {!list.length ? <T color={colors.muted} style={{ padding: 20, textAlign: 'center' }}>No chapters</T> : null}
     </Sheet>
   );
 }

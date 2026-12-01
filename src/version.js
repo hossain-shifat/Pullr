@@ -1,7 +1,12 @@
 // Single source of truth for the in-app version. Bump on EVERY code change (also app.json + package.json).
-export const APP_VERSION = '2.6.2';
-export const BUILD = 24;
+export const APP_VERSION = '2.6.3';
+export const BUILD = 25;
 export const RELEASE_NOTES = [
+  { version: '2.6.3', notes: [
+    'Downloads: previous card layouts restored; done card is shorter (quality, size, duration inline).',
+    'Quality sheet: standard font, smaller check circle.',
+    'Chapters preview: timeline with numbered dots and times.',
+  ] },
   { version: '2.6.2', notes: [
     'Resolution is the real class everywhere: 1920x1080 shows 1080p (short side), also for vertical videos.',
     'Downloading: total size is static. It is shown once the real size of every stream is known and never changes; until then only the downloaded amount shows.',

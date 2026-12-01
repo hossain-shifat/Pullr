@@ -66,15 +66,15 @@ function PickRowSimple({ icon, title, sub, size, selected, onPress, audio }) {
   const { colors } = useTheme();
   const accent = audio ? colors.audio : colors.primary;
   return (
-    <Pressable accessibilityRole="radio" accessibilityState={{ selected }} onPress={onPress} style={({ pressed }) => ({ minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 14, opacity: pressed ? 0.8 : 1 })}>
-      <Feather name={icon} size={24} color={colors.muted} />
+    <Pressable accessibilityRole="radio" accessibilityState={{ selected }} onPress={onPress} style={({ pressed }) => ({ minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12, opacity: pressed ? 0.8 : 1 })}>
+      <Feather name={icon} size={20} color={colors.muted} />
       <View style={{ flex: 1 }}>
-        <T size={type.option + 2} weight="display" numberOfLines={1}>{title}</T>
+        <T size={type.option} weight="semibold" numberOfLines={1}>{title}</T>
         {sub ? <T size={type.meta} color={colors.muted} numberOfLines={1}>{sub}</T> : null}
       </View>
       <T size={type.body} weight={selected ? 'bold' : 'regular'} color={selected ? colors.text : colors.muted}>{size || '…'}</T>
-      <View style={{ width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: selected ? accent : colors.line, backgroundColor: selected ? accent : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
-        {selected ? <Feather name="check" size={18} color={colors.primaryContent} /> : null}
+      <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: selected ? accent : colors.line, backgroundColor: selected ? accent : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+        {selected ? <Feather name="check" size={13} color={colors.primaryContent} /> : null}
       </View>
     </Pressable>
   );
@@ -105,7 +105,7 @@ export function QualitySheet({ visible, onClose }) {
       {vShow.map((o, i) => <PickRowSimple key={o.id} icon="play-circle" title={vName(o, i)} sub={more ? sub(o) : null} size={fmtOpt(o)} selected={selectedId === o.id} onPress={() => setSelectedId(o.id)} />)}
       {(aud.length > aQuick.length || vid.length > vQuick.length || more) ? (
         <Pressable accessibilityRole="button" onPress={() => setMore((m) => !m)} style={{ marginTop: 8, minHeight: 56, borderTopWidth: 1, borderTopColor: colors.line, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <T size={type.option + 2} weight="display">More formats</T>
+          <T size={type.option} weight="semibold">More formats</T>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><T color={colors.muted}>{more ? 'Less' : 'All'}</T><Feather name={more ? 'chevron-up' : 'chevron-right'} size={18} color={colors.muted} /></View>
         </Pressable>
       ) : null}
