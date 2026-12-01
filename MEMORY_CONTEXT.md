@@ -5,7 +5,7 @@
 ## Current state
 - **Standalone Android app** (React Native + Expo **SDK 58** (RN 0.88), expo-router). **No server, no Express, no remote DB.** The previous server-based design was removed completely in v2.0.0.
 - Design source of truth: `Pullr___Video___Audio_Downloader_UI-png.zip` (11 PNG screens). Tokens: `src/theme/tokens.js`.
-- **Latest build:** v2.5.7 (build 21).
+- **Latest build:** v2.6.8 (build 30).
 - **Verification status:** engine logic tested in Node with real FFmpeg + real SQLite (fake yt-dlp/MediaStore). **The Kotlin native module and the APK have NOT been compiled or run** (no Android SDK/network in the build sandbox). Expect first-build fixes. Not yet compared pixel-by-pixel with the designs.
 
 ## Architecture
@@ -224,3 +224,6 @@ Internet is used only to talk to the media platforms themselves (yt-dlp) and to 
 
 ## v2.6.7 (build 29)
 - fmtPair: <1 MB downloaded shows "1 MB". Card total: job.total, else job.estSize (job.estExact false -> "~") so it matches the modal.
+
+## v2.6.8 (build 30)
+- Fix: card total showed audio size (16 MB) instead of video+audio (~2 GB). Stream slot now taken from format id in yt-dlp Destination name (`media.f137.mp4`, via `streamSlot`), not download order. `totalPlausible` rejects a summed total < 30% of the sheet estimate (never locked, never shown).

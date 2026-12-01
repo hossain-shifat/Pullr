@@ -128,13 +128,29 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
   const must = (id) => { const j = jobs.get(id); if (!j) throw new EngineError('NOT_FOUND'); return j; };
 
   // ---------------- progress (real numbers from yt-dlp output) ----------------
+  /** Planned slot (0 = video, 1 = audio) of the stream yt-dlp is writing, from the format id in the file name (media.f137.mp4). null = unknown. */
+  function streamSlot(j, line) {
+    const ids = String(j.selector || '').split('+');
+    if (ids.length < 2) return null;
+    const m = /\.f([A-Za-z0-9_-]+)\.[A-Za-z0-9]+\s*$/.exec(line.trim());
+    if (!m) return null;
+    const k = ids.findIndex((x) => x === m[1]);
+    return k >= 0 ? k : null;
+  }
+  /** A summed total far below the quality-sheet size is a mis-matched stream (e.g. audio only), never show it. */
+  function totalPlausible(j, sum) {
+    if (!(sum > 0)) return false;
+    if (j.estSize > 0 && sum < j.estSize * 0.3) return false;
+    return true;
+  }
+
   function onProgress(ev) {
     const j = jobs.get(ev.id); const rt = running.get(ev.id);
     if (!j || !rt) return;
     const line = String(ev.line || '');
     rt.lastEvent = now();
     if (line && !/^\[download\]\s+[\d.]+%/.test(line)) { rt.tail.push(line.slice(0, 200)); if (rt.tail.length > 14) rt.tail.shift(); }
-    if (/\[download\]\s+Destination:/.test(line)) { if (rt.streamIndex > 0) { rt.base += rt.lastTotal; (rt.done = rt.done || []).push(rt.cur ?? 0); } rt.streamIndex++; rt.lastTotal = 0; return; }
+    if (/\[download\]\s+Destination:/.test(line)) { if (rt.streamIndex > 0) { rt.base += rt.lastTotal; (rt.done = rt.done || []).push(rt.cur ?? 0); } rt.streamIndex++; rt.lastTotal = 0; rt.destIdx = streamSlot(j, line); return; }
     if (/\[(Merger|VideoRemuxer|ExtractAudio|EmbedChapters|Fixup\w*)\]/.test(line)) { if (j.status === 'downloading') setStatus(j, 'merging', { progress: 100, speed: null, eta: null }); return; }
     const m = line.match(/\[download\]\s+([\d.]+)%\s+of\s+~?\s*([\d.]+)\s*(B|KiB|MiB|GiB|TiB)/);
     if (!m) {
@@ -150,7 +166,8 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     while (j.parts.length < expected) j.parts.push(null);
     // Which planned stream is this? yt-dlp may fetch audio before video, so match the reported size to a planned part first; else by order.
     let idx = Math.max(0, Math.min(expected - 1, rt.streamIndex - 1));
-    if (!approx && curTotal > 0 && expected > 1) {
+    if (rt.destIdx != null && rt.destIdx < expected) idx = rt.destIdx; // audio-before-video: slot comes from the stream's format id
+    if (!approx && curTotal > 0 && expected > 1 && rt.destIdx == null) {
       const hit = j.parts.findIndex((x) => x != null && Math.abs(curTotal - x) / x <= 0.03);
       if (hit >= 0) idx = hit;
       else if (j.parts[idx] != null && (rt.done || []).includes(idx)) { const free = j.parts.findIndex((x, k) => !(rt.done || []).includes(k)); if (free >= 0) idx = free; }
@@ -163,8 +180,9 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     // The displayed total is STATIC: set once (every stream's real size known), then never changed. Until then only "downloaded" is shown.
     if (allKnown) {
       const sum = parts.reduce((a, b) => a + b, 0);
-      if (!j.totalLocked) { j.total = sum; j.totalLocked = true; }
-      j.downloaded = Math.min(j.total, Math.round((rt.done || []).filter((k) => k !== idx).reduce((a, k) => a + (parts[k] || 0), 0) + (pct / 100) * parts[idx]));
+      if (!j.totalLocked && totalPlausible(j, sum)) { j.total = sum; j.totalLocked = true; }
+      if (!j.total) j.total = null;
+      j.downloaded = Math.min(j.total || Infinity, Math.round((rt.done || []).filter((k) => k !== idx).reduce((a, k) => a + (parts[k] || 0), 0) + (pct / 100) * parts[idx]));
     } else {
       j.downloaded = Math.round(rt.base + (pct / 100) * curTotal);
       if (!j.totalLocked) j.total = null; // never show a changing or guessed total
@@ -349,7 +367,8 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
         if (job.totalLocked || job.status === 'completed' || !parts.every((x) => x != null)) return;
         const cur = Array.isArray(job.parts) ? job.parts : [];
         job.parts = parts.map((x, i) => (cur[i] != null ? cur[i] : x));
-        job.total = job.parts.reduce((x, y) => x + y, 0);
+        const bgSum = job.parts.reduce((x, y) => x + y, 0);
+        if (totalPlausible(job, bgSum)) job.total = bgSum;
         persist(job);
       })().catch(() => {});
     }
@@ -506,7 +525,7 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     for (let i = 0; i < plans.length && !ok; i++) {
       const plan = plans[i];
       if (i > 0) { // new plan = new formats: fresh counters. Finished streams / outputs on disk are KEPT (never wipe progress).
-        Object.assign(rt, { base: 0, done: [], cur: 0, lastTotal: 0, streamIndex: 0, lastBytes: null, speed: null });
+        Object.assign(rt, { base: 0, done: [], cur: 0, lastTotal: 0, streamIndex: 0, destIdx: null, lastBytes: null, speed: null });
         Object.assign(job, { progress: 0, downloaded: 0, total: null, totalLocked: false, parts: null, needsMerge: job.kind === 'video', ext: plan.ext, container: plan.ext.toUpperCase() });
         try { for (const n of (await fs.readDir(job.tmpDir)).filter((x) => FINAL_RE.test(x))) await fs.remove(`${job.tmpDir}${n}`); } catch { /* ignore */ }
       }

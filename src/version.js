@@ -1,7 +1,10 @@
 // Single source of truth for the in-app version. Bump on EVERY code change (also app.json + package.json).
-export const APP_VERSION = '2.6.7';
-export const BUILD = 29;
+export const APP_VERSION = '2.6.8';
+export const BUILD = 30;
 export const RELEASE_NOTES = [
+  { version: '2.6.8', notes: [
+    'Downloading card: total is the real video size (video + audio). Audio-only size can no longer replace it when audio downloads first.',
+  ] },
   { version: '2.6.7', notes: [
     'Downloading card: downloaded amount under 1 MB shows "1 MB" (no 0.01 MB).',
     'Downloading card: total matches the quality sheet from the start ("~" only while it is still an estimate), then switches once to the real size.',
