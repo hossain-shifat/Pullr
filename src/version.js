@@ -1,7 +1,11 @@
 // Single source of truth for the in-app version. Bump on EVERY code change (also app.json + package.json).
-export const APP_VERSION = '2.6.3';
-export const BUILD = 25;
+export const APP_VERSION = '2.6.4';
+export const BUILD = 26;
 export const RELEASE_NOTES = [
+  { version: '2.6.4', notes: [
+    'Downloading card: total size is looked up in the background as soon as the download is queued, so "downloaded / total" and time left show early.',
+    'Time left now shows minutes and seconds.',
+  ] },
   { version: '2.6.3', notes: [
     'Downloads: previous card layouts restored; done card is shorter (quality, size, duration inline).',
     'Quality sheet: standard font, smaller check circle.',

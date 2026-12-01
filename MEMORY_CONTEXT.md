@@ -210,3 +210,7 @@ Internet is used only to talk to the media platforms themselves (yt-dlp) and to 
 ## v2.6.3 (build 25)
 - DownloadCards.jsx restored to v2.5.7 layout (user rejected design cards); DoneCard chips quality/size/duration inline, uses fmtRes.
 - QualitySheet rows use Inter semibold, 22px check. ChapterTimeline dots numbered; ChaptersSheet uses it.
+
+## v2.6.4 (build 26)
+- createDownload: background probe (12 s/stream) of selected streams with unknown size -> job.parts/total (merged into existing parts, skipped once totalLocked). probeAttempt() hoisted out of resolveSizes.
+- fmtEta shows "Xm Ys left"; card shows "Calculating time…" until eta known.

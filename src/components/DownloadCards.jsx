@@ -47,7 +47,7 @@ export function ActiveCard({ job, onMenu, onAction, onPress }) {
   const downloading = job.status === 'downloading';
   const speed = downloading ? fmtSpeed(job.speed) : null;
   const sizeTxt = fmtPair(job.downloaded, job.total) || '—';
-  const eta = downloading ? fmtEta(job.eta) : null;
+  const eta = downloading ? (fmtEta(job.eta) || (job.progress > 0 ? 'Calculating time…' : null)) : null;
   const stage = job.status === 'failed' ? 'Failed' : job.status === 'cancelled' ? 'Cancelled' : paused ? 'Paused' : downloading ? (speed || (job.progress > 0 ? 'Downloading' : 'Connecting…')) : STAGE_LABEL[job.status];
   const barColor = job.status === 'failed' ? colors.error : paused ? colors.muted : colors.primary;
   return (
@@ -67,7 +67,7 @@ export function ActiveCard({ job, onMenu, onAction, onPress }) {
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <T size={type.meta} color={colors.muted} numberOfLines={1} style={{ flexShrink: 1 }}>{sizeTxt}</T>
-          {eta ? <T size={type.meta} color={colors.muted}>{eta}</T> : null}
+          {eta ? <T size={type.meta} weight="semibold" color={colors.muted}>{eta}</T> : null}
         </View>
       </View>
       <ActionButton job={job} onPress={onAction} />

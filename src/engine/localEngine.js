@@ -233,6 +233,14 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     return info._comments;
   }
 
+  async function probeAttempt(f, withHeaders) {
+      const hdr = withHeaders ? { ...(f.http_headers || {}) } : {}; delete hdr['Accept-Encoding'];
+      if (typeof native.probeSize === 'function') { try { const n = await native.probeSize(f.url, hdr); if (n > 1e4) return n; } catch { /* fall through to fetch */ } }
+      try { const r = await fetch(f.url, { method: 'GET', headers: { ...hdr, Range: 'bytes=0-0' } }); const m = /\/(\d+)\s*$/.exec(r.headers.get('content-range') || ''); if (m && Number(m[1]) > 0) return Number(m[1]); const cl = Number(r.headers.get('content-length')); if (r.status === 200 && cl > 1e4) return cl; } catch { /* next */ }
+      try { const r = await fetch(f.url, { method: 'HEAD', headers: hdr }); const n = Number(r.headers.get('content-length')); if (r.ok && n > 1e4) return n; } catch { /* next */ }
+      return null;
+    }
+
   /** Real byte size of every stream that is LISTED (video pick + its audio, each audio option): ask the media server. */
   async function resolveSizes(info) {
     if (typeof fetch !== 'function') return;
@@ -241,13 +249,7 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     for (const o of bo.video) { if (o.formatId) ids.add(String(o.formatId)); if (o.audioFormatId) ids.add(String(o.audioFormatId)); }
     for (const o of bo.audio) if (o.formatId) ids.add(String(o.formatId));
     const todo = (info.formats || []).filter((f) => f && ids.has(String(f.format_id)) && /^https?:/.test(f.url || '') && !(f.filesize > 0) && !/[?&/]clen[=/]\d+/.test(f.url));
-    const attempt = async (f, withHeaders) => {
-      const hdr = withHeaders ? { ...(f.http_headers || {}) } : {}; delete hdr['Accept-Encoding'];
-      if (typeof native.probeSize === 'function') { try { const n = await native.probeSize(f.url, hdr); if (n > 1e4) return n; } catch { /* fall through to fetch */ } }
-      try { const r = await fetch(f.url, { method: 'GET', headers: { ...hdr, Range: 'bytes=0-0' } }); const m = /\/(\d+)\s*$/.exec(r.headers.get('content-range') || ''); if (m && Number(m[1]) > 0) return Number(m[1]); const cl = Number(r.headers.get('content-length')); if (r.status === 200 && cl > 1e4) return cl; } catch { /* next */ }
-      try { const r = await fetch(f.url, { method: 'HEAD', headers: hdr }); const n = Number(r.headers.get('content-length')); if (r.ok && n > 1e4) return n; } catch { /* next */ }
-      return null;
-    };
+    const attempt = probeAttempt;
     const probed = [];
     // Analyze must stay fast: one short pass (parallel, 3.5 s overall). Whatever is not answered by then falls back to the "~" estimate.
     const probe = async (f) => {
@@ -322,6 +324,28 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     };
     jobs.set(id, job);
     persist(job, true);
+    // Selected streams whose size is still unknown: ask the server in the background (longer limit than analyze) so the card can show "downloaded / total" early.
+    if (job.kind === 'video' || opt.formatId) {
+      const ids = opt.kind === 'video' ? (opt.needsMerge ? [opt.formatId, opt.audioFormatId] : [opt.formatId]) : [opt.formatId];
+      (async () => {
+        const parts = Array.isArray(job.parts) ? [...job.parts] : ids.map(() => null);
+        while (parts.length < ids.length) parts.push(null);
+        for (let i = 0; i < ids.length; i++) {
+          if (parts[i] != null || !ids[i]) continue;
+          const f = (info.formats || []).find((x) => String(x.format_id) === String(ids[i]));
+          if (!f || !/^https?:/.test(f.url || '')) continue;
+          if (f.filesize > 0) { parts[i] = Math.round(f.filesize); continue; }
+          const m = /[?&/]clen[=/](\d+)/.exec(f.url || ''); if (m) { parts[i] = Number(m[1]); continue; }
+          const n = await Promise.race([(async () => (await probeAttempt(f, true)) || (await probeAttempt(f, false)))(), new Promise((r) => setTimeout(() => r(null), 12000))]);
+          if (n && n > 1e4) parts[i] = n;
+        }
+        if (job.totalLocked || job.status === 'completed' || !parts.every((x) => x != null)) return;
+        const cur = Array.isArray(job.parts) ? job.parts : [];
+        job.parts = parts.map((x, i) => (cur[i] != null ? cur[i] : x));
+        job.total = job.parts.reduce((x, y) => x + y, 0);
+        persist(job);
+      })().catch(() => {});
+    }
     schedule();
     return view(job);
   }
