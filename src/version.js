@@ -1,7 +1,15 @@
 // Single source of truth for the in-app version. Bump on EVERY code change (also app.json + package.json).
-export const APP_VERSION = '2.6.4';
-export const BUILD = 26;
+export const APP_VERSION = '2.6.6';
+export const BUILD = 28;
 export const RELEASE_NOTES = [
+  { version: '2.6.6', notes: [
+    'Downloading card: downloaded amount never shows KB next to an MB/GB total (0.01 MB / 16 MB).',
+    'Progress: each stream is matched to its planned size, so audio-before-video downloads no longer mix up the total or percent.',
+    'Analyze waits up to 6 s for real sizes so more options show exact sizes.',
+  ] },
+  { version: '2.6.5', notes: [
+    'Resolution shown as the real class (1080p) everywhere, also for older downloads and Details; falls back to format hints when width is missing.',
+  ] },
   { version: '2.6.4', notes: [
     'Downloading card: total size is looked up in the background as soon as the download is queued, so "downloaded / total" and time left show early.',
     'Time left now shows minutes and seconds.',

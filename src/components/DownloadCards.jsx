@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useTheme } from '../theme/ThemeProvider';
 import { sizes, type } from '../theme/tokens';
-import { fmtBytes, fmtDuration, fmtEta, fmtRelativeDay, fmtSpeed, STAGE_LABEL, fmtPair, fmtRes } from '../lib/format';
+import { fmtBytes, fmtDuration, fmtEta, fmtRelativeDay, fmtSpeed, STAGE_LABEL, fmtPair, jobRes } from '../lib/format';
 import { T, Chip, Thumb, ProgressBar } from './Ui';
 
 const MenuButton = ({ onPress }) => {
@@ -86,7 +86,7 @@ export function DoneCard({ job, onMenu, onPress }) {
       <View style={{ flex: 1, gap: 5 }}>
         <T size={type.option} weight="semibold" numberOfLines={2} style={{ lineHeight: 20 }}>{job.displayName ? job.displayName.replace(/\.[A-Za-z0-9]{2,4}$/, '') : job.title}</T>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          {audio ? <Chip tone="audio" label={job.container || 'Audio'} style={{ height: 24, justifyContent: 'center' }} /> : <Chip tone="primary" label={fmtRes(job.media?.width, job.media?.height) || job.label} style={{ height: 24, justifyContent: 'center' }} />}
+          {audio ? <Chip tone="audio" label={job.container || 'Audio'} style={{ height: 24, justifyContent: 'center' }} /> : <Chip tone="primary" label={jobRes(job)} style={{ height: 24, justifyContent: 'center' }} />}
           {job.fileSize ? <Chip tone="neutral" label={fmtBytes(job.fileSize)} style={{ height: 24, justifyContent: 'center' }} /> : null}
           {job.fileMissing ? <Chip tone="error" icon="alert-triangle" label="Missing" style={{ height: 24, justifyContent: 'center' }} /> : job.duration ? <Chip tone="neutral" icon="clock" label={fmtDuration(job.duration)} style={{ height: 24, justifyContent: 'center' }} /> : null}
         </View>

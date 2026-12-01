@@ -9,7 +9,7 @@ import { sizes, type } from '../../src/theme/tokens';
 import { engine } from '../../src/engine';
 import { useApp } from '../../src/state/AppContext';
 import { T, Chip, Thumb, Card, Button, IconButton, ProgressBar, SquareBtn } from '../../src/components/Ui';
-import { fmtRes, fmtBytes, fmtDuration, fmtEta, fmtSpeed, STAGE_LABEL, fmtPair } from '../../src/lib/format';
+import { jobRes, fmtBytes, fmtDuration, fmtEta, fmtSpeed, STAGE_LABEL, fmtPair } from '../../src/lib/format';
 import { PlayerModal } from '../../src/components/PlayerModal';
 import { ChapterTimeline, ChaptersSheet } from '../../src/components/MediaCard';
 import { openJobFile, shareJobFile } from '../../src/lib/fileActions';
@@ -104,7 +104,7 @@ export default function Details() {
             <Thumb uri={job.thumbnail} width="100%" radius={0} style={{ aspectRatio: 16 / 9 }}>
               <View style={{ position: 'absolute', top: 8, left: 8, flexDirection: 'row', gap: 6 }}>
                 <Chip tone="dark" label={job.container} style={{ height: 24, justifyContent: 'center' }} />
-                <Chip tone="dark" label={job.label} style={{ height: 24, justifyContent: 'center' }} />
+                <Chip tone="dark" label={jobRes(job) || job.label} style={{ height: 24, justifyContent: 'center' }} />
               </View>
               {done && job.hasFile ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center' }}><View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' }}><Feather name="play" size={24} color={colors.primaryContent} /></View></View> : null}
               {job.duration ? <View style={{ position: 'absolute', bottom: 8, right: 8 }}><Chip tone="dark" label={fmtDuration(job.duration)} style={{ height: 24, justifyContent: 'center' }} /></View> : null}
@@ -164,8 +164,8 @@ export default function Details() {
           {/* file */}
           <Section title="FILE">
             <Card>
-              <Line icon="film" label="Quality" value={job.label} />
-              <Line icon="maximize" label={done && job.media?.width ? 'Actual resolution' : 'Resolution'} value={job.media?.width ? `${fmtRes(job.media.width, job.media.height) || ''} · ${job.media.width}×${job.media.height}${fmtRes(job.media.width, job.media.height) && job.label && fmtRes(job.media.width, job.media.height) !== job.label ? ` (selected ${job.label})` : ''}` : job.resolution || null} />
+              <Line icon="film" label="Quality" value={jobRes(job) || job.label} />
+              <Line icon="maximize" label={done && job.media?.width ? 'Actual resolution' : 'Resolution'} value={jobRes(job)} />
               <Line icon="package" label="Format" value={job.container} />
               <Line icon="video" label="Video codec" value={job.media?.videoCodec || job.vcodec} />
               <Line icon="volume-2" label="Audio codec" value={job.media?.audioCodec || job.acodec} />

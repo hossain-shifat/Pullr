@@ -52,8 +52,23 @@ export const STAGE_LABEL = {
 export function fmtPair(done, total) {
   const d = Math.max(0, done || 0);
   if (!total || !Number.isFinite(total)) return d ? fmtBytes(d) : null;
-  return `${fmtBytes(Math.min(d, total)) || '0 B'} / ${fmtBytes(total)}`;
+  const dn = Math.min(d, total);
+  // Never a KB value next to an MB/GB total (it looked like a wrong size): below 1 MB show "0.01 MB".
+  const left = total >= 1e6 && dn < 1e6 ? `${(dn / 1e6).toFixed(2)} MB` : fmtBytes(dn) || '0 B';
+  return `${left} / ${fmtBytes(total)}`;
 }
 
 /** Resolution class from real pixel size: short side (1920x1080 -> '1080p'). */
 export const fmtRes = (w, h) => { const r = w && h ? Math.min(w, h) : h; return r ? `${r}p` : null; };
+
+/** Best resolution label for a job: verified file dims > selected "WxH" > stored label; always short side ("1080p", never "1920p"). */
+export function jobRes(job) {
+  if (!job) return null;
+  const fromMedia = fmtRes(job.media?.width, job.media?.height);
+  if (fromMedia) return fromMedia;
+  const m = /(\d{3,5})\s*[x×]\s*(\d{3,5})/.exec(job.resolution || '');
+  if (m) return fmtRes(Number(m[1]), Number(m[2]));
+  const l = /^(\d{3,5})p$/.exec(job.label || '');
+  if (l) return job.label;
+  return job.label || null;
+}

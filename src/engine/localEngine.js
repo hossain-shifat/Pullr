@@ -134,7 +134,7 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     const line = String(ev.line || '');
     rt.lastEvent = now();
     if (line && !/^\[download\]\s+[\d.]+%/.test(line)) { rt.tail.push(line.slice(0, 200)); if (rt.tail.length > 14) rt.tail.shift(); }
-    if (/\[download\]\s+Destination:/.test(line)) { if (rt.streamIndex > 0) rt.base += rt.lastTotal; rt.streamIndex++; rt.lastTotal = 0; return; }
+    if (/\[download\]\s+Destination:/.test(line)) { if (rt.streamIndex > 0) { rt.base += rt.lastTotal; (rt.done = rt.done || []).push(rt.cur ?? 0); } rt.streamIndex++; rt.lastTotal = 0; return; }
     if (/\[(Merger|VideoRemuxer|ExtractAudio|EmbedChapters|Fixup\w*)\]/.test(line)) { if (j.status === 'downloading') setStatus(j, 'merging', { progress: 100, speed: null, eta: null }); return; }
     const m = line.match(/\[download\]\s+([\d.]+)%\s+of\s+~?\s*([\d.]+)\s*(B|KiB|MiB|GiB|TiB)/);
     if (!m) {
@@ -146,9 +146,16 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     const approx = /of\s+~/.test(line);
     rt.lastTotal = curTotal;
     const expected = j.needsMerge ? 2 : 1; // number of network streams
-    const idx = Math.max(0, Math.min(expected - 1, rt.streamIndex - 1));
     if (!Array.isArray(j.parts)) j.parts = [];
     while (j.parts.length < expected) j.parts.push(null);
+    // Which planned stream is this? yt-dlp may fetch audio before video, so match the reported size to a planned part first; else by order.
+    let idx = Math.max(0, Math.min(expected - 1, rt.streamIndex - 1));
+    if (!approx && curTotal > 0 && expected > 1) {
+      const hit = j.parts.findIndex((x) => x != null && Math.abs(curTotal - x) / x <= 0.03);
+      if (hit >= 0) idx = hit;
+      else if (j.parts[idx] != null && (rt.done || []).includes(idx)) { const free = j.parts.findIndex((x, k) => !(rt.done || []).includes(k)); if (free >= 0) idx = free; }
+    }
+    rt.cur = idx;
     // yt-dlp's own (non-"~") size of the stream it is downloading is the truth: fix a wrong/missing plan once, early.
     if (!j.totalLocked && !approx && curTotal > 0 && (j.parts[idx] == null || Math.abs(curTotal - j.parts[idx]) / j.parts[idx] > 0.03)) j.parts[idx] = Math.round(curTotal);
     const parts = j.parts;
@@ -157,7 +164,7 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     if (allKnown) {
       const sum = parts.reduce((a, b) => a + b, 0);
       if (!j.totalLocked) { j.total = sum; j.totalLocked = true; }
-      j.downloaded = Math.min(j.total, Math.round(parts.slice(0, idx).reduce((a, b) => a + b, 0) + (pct / 100) * parts[idx]));
+      j.downloaded = Math.min(j.total, Math.round((rt.done || []).filter((k) => k !== idx).reduce((a, k) => a + (parts[k] || 0), 0) + (pct / 100) * parts[idx]));
     } else {
       j.downloaded = Math.round(rt.base + (pct / 100) * curTotal);
       if (!j.totalLocked) j.total = null; // never show a changing or guessed total
@@ -251,12 +258,12 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     const todo = (info.formats || []).filter((f) => f && ids.has(String(f.format_id)) && /^https?:/.test(f.url || '') && !(f.filesize > 0) && !/[?&/]clen[=/]\d+/.test(f.url));
     const attempt = probeAttempt;
     const probed = [];
-    // Analyze must stay fast: one short pass (parallel, 3.5 s overall). Whatever is not answered by then falls back to the "~" estimate.
+    // Analyze must stay fast: one short pass (parallel, 6 s overall). Whatever is not answered by then falls back to the "~" estimate.
     const probe = async (f) => {
       const n = (await attempt(f, true)) || (await attempt(f, false));
       if (n) probed.push({ f, n });
     };
-    await Promise.race([Promise.all(todo.map((f) => probe(f))), new Promise((r) => setTimeout(r, 3500))]);
+    await Promise.race([Promise.all(todo.map((f) => probe(f))), new Promise((r) => setTimeout(r, 6000))]);
     const done = probed.slice(); // late answers after the deadline are ignored
     // Sanity: different formats never have the identical byte size, and a size must be plausible for the bitrate.
     // Otherwise the server answered with something that is not the media size: discard rather than show a wrong number.
@@ -499,7 +506,7 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     for (let i = 0; i < plans.length && !ok; i++) {
       const plan = plans[i];
       if (i > 0) { // new plan = new formats: fresh counters. Finished streams / outputs on disk are KEPT (never wipe progress).
-        Object.assign(rt, { base: 0, lastTotal: 0, streamIndex: 0, lastBytes: null, speed: null });
+        Object.assign(rt, { base: 0, done: [], cur: 0, lastTotal: 0, streamIndex: 0, lastBytes: null, speed: null });
         Object.assign(job, { progress: 0, downloaded: 0, total: null, totalLocked: false, parts: null, needsMerge: job.kind === 'video', ext: plan.ext, container: plan.ext.toUpperCase() });
         try { for (const n of (await fs.readDir(job.tmpDir)).filter((x) => FINAL_RE.test(x))) await fs.remove(`${job.tmpDir}${n}`); } catch { /* ignore */ }
       }

@@ -214,3 +214,10 @@ Internet is used only to talk to the media platforms themselves (yt-dlp) and to 
 ## v2.6.4 (build 26)
 - createDownload: background probe (12 s/stream) of selected streams with unknown size -> job.parts/total (merged into existing parts, skipped once totalLocked). probeAttempt() hoisted out of resolveSizes.
 - fmtEta shows "Xm Ys left"; card shows "Calculating time…" until eta known.
+
+## v2.6.5 (build 27)
+- `resOf(f,h)` in formats.js (width -> resolution string -> format_note -> height); `jobRes(job)` in lib/format.js (media dims > "WxH" > label) used by done card and Details; Details resolution line shows only "1080p".
+
+## v2.6.6 (build 28)
+- onProgress: stream idx matched by reported size to planned parts (rt.done/rt.cur) so audio-first order cannot corrupt total/downloaded.
+- fmtPair: <1 MB shown as "0.01 MB" when total >= 1 MB. Probe deadline 6 s.

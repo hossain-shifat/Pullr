@@ -15,6 +15,14 @@ const sizeInfo = (f, dur) => {
 };
 // Resolution class = SHORT side (1920x1080 -> 1080, vertical 1080x1920 -> 1080), never the long side.
 export const resP = (w, h) => (w && h ? Math.min(w, h) : h);
+// Same, but when width is missing use the format's own hints ("1080p" note, "1920x1080" resolution) before falling back to height.
+export const resOf = (f, h) => {
+  if (f.width && h) return Math.min(f.width, h);
+  const m = /(\d{3,5})\s*[x×]\s*(\d{3,5})/.exec(f.resolution || '');
+  if (m) return Math.min(Number(m[1]), Number(m[2]));
+  const n = /(\d{3,4})p/.exec(f.format_note || '');
+  return n ? Number(n[1]) : h;
+};
 const hasVideo = (f) => f.vcodec && f.vcodec !== 'none';
 const hasAudio = (f) => f.acodec && f.acodec !== 'none';
 const isAvc = (c) => /^(avc1|h264)/i.test(c || '');
@@ -113,8 +121,8 @@ export function buildOptions(info, { defaultFormat = 'mp4' } = {}) {
       resolution: pick.width ? `${pick.width}×${height}` : null,
       formatId: pick.format_id,
       audioFormatId: audio ? audio.format_id : null,
-      res: resP(pick.width, height),
-      label: `${resP(pick.width, height)}p`,
+      res: resOf(pick, height),
+      label: `${resOf(pick, height)}p`,
       container: container.toUpperCase(),
       ext: container,
       codec: codecName(pick.vcodec),
