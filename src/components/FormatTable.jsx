@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Scroll as ScrollView } from '../lib/motion';
 import { useTheme } from '../theme/ThemeProvider';
 import { sizes, type } from '../theme/tokens';
 import { useApp } from '../state/AppContext';

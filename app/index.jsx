@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, TextInput, View } from 'react-native';
+import { Scroll as ScrollView } from '../src/lib/motion';
 import { Feather } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { useRouter } from 'expo-router';
@@ -13,6 +14,7 @@ import { T, Button, Card, IconButton, Thumb, Chip, ProgressBar, SquareBtn } from
 import { ChapterTimeline } from '../src/components/MediaCard';
 import { fmtTimestamp } from '../src/lib/format';
 import { SourceRow, MediaCard, QuickPick, ChaptersPanel, ChaptersSheet } from '../src/components/MediaCard';
+import { ActiveCard } from '../src/components/DownloadCards';
 import { QualitySheet } from '../src/components/QualitySheet';
 import { CommentChaptersCard } from '../src/components/CommentPicker';
 import { FormatTable } from '../src/components/FormatTable';
@@ -32,7 +34,7 @@ const PLATFORMS = ['YouTube', 'Facebook', 'Instagram', 'TikTok', 'X', 'Vimeo'];
 function ActiveList() {
   const { colors } = useTheme();
   const router = useRouter();
-  const { downloads } = useApp();
+  const { downloads, jobAction } = useApp();
   const live = downloads.active.filter((j) => ['downloading', 'merging', 'embedding', 'verifying', 'preparing', 'queued', 'paused'].includes(j.status)).slice(0, 3);
   if (!live.length) return null;
   return (
@@ -42,19 +44,12 @@ function ActiveList() {
         <Pressable accessibilityRole="button" onPress={() => router.navigate('/downloads')} style={{ minHeight: 44, justifyContent: 'center' }}><T weight="semibold" color={colors.primary}>See all</T></Pressable>
       </View>
       {live.map((j) => (
-        <Pressable key={j.id} onPress={() => router.navigate('/downloads')} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: sizes.radiusCard, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.base200 }}>
-          <Thumb uri={j.thumbnail} width={56} height={56} radius={sizes.radiusChip} />
-          <View style={{ flex: 1, gap: 6 }}>
-            <T size={type.option} weight="semibold" numberOfLines={1}>{j.title}</T>
-            <ProgressBar value={j.progress} />
-            <T size={type.meta} color={colors.muted}>{`${j.progress}% · ${j.status === 'downloading' ? 'Downloading' : STAGE[j.status] || j.status}`}</T>
-          </View>
-        </Pressable>
+        <ActiveCard key={j.id} job={j} onPress={() => router.navigate('/downloads')} onMenu={() => router.navigate('/downloads')}
+          onAction={() => jobAction(j.status === 'paused' ? 'resume' : 'pause', j.id)} />
       ))}
     </View>
   );
 }
-const STAGE = { queued: 'Queued', preparing: 'Preparing', merging: 'Merging', embedding: 'Embedding chapters', verifying: 'Verifying', paused: 'Paused' };
 
 function UrlEntry() {
   const { colors } = useTheme();
@@ -83,7 +78,7 @@ function UrlEntry() {
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <TextInput value={text} onChangeText={setText} onSubmitEditing={submit} autoCapitalize="none" autoCorrect={false} keyboardType="url" returnKeyType="go" placeholder="https://…" placeholderTextColor={colors.muted}
-            style={{ flex: 1, height: 52, borderRadius: sizes.radiusButton, borderWidth: 1.5, borderColor: text ? colors.primary : colors.line, backgroundColor: colors.base100, paddingHorizontal: 14, color: colors.text, fontFamily: type.family.regular, fontSize: 16, outlineWidth: 0 }} />
+            style={{ flex: 1, height: 52, borderRadius: sizes.radiusButton, borderWidth: 1, borderColor: text ? colors.primary : colors.line, backgroundColor: colors.well, boxShadow: colors.inset, paddingHorizontal: 14, color: colors.text, fontFamily: type.family.regular, fontSize: 16, outlineWidth: 0 }} />
           {text ? <IconButton name="x" label="Clear" onPress={() => setText('')} /> : null}
         </View>
         <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -95,12 +90,12 @@ function UrlEntry() {
         </View>
       </Card>
       <View style={{ flexDirection: 'row', gap: 12 }}>
-        <Pressable accessibilityRole="button" onPress={openAddLinks} style={{ flex: 1, minHeight: 92, padding: 14, gap: 8, borderRadius: sizes.radiusCard, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.base200 }}>
+        <Pressable accessibilityRole="button" onPress={openAddLinks} style={{ flex: 1, minHeight: 92, padding: 14, gap: 8, borderRadius: sizes.radiusCard, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.base200, boxShadow: colors.raised }}>
           <Feather name="layers" size={22} color={colors.primary} />
           <T weight="display" size={type.option}>Add several links</T>
           <T size={type.meta} color={colors.muted}>Paste a list, one per line</T>
         </Pressable>
-        <View style={{ flex: 1, minHeight: 92, padding: 14, gap: 8, borderRadius: sizes.radiusCard, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.base200 }}>
+        <View style={{ flex: 1, minHeight: 92, padding: 14, gap: 8, borderRadius: sizes.radiusCard, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.base200, boxShadow: colors.raised }}>
           <Feather name="share-2" size={22} color={colors.audio} />
           <T weight="display" size={type.option}>Share to Pullr</T>
           <T size={type.meta} color={colors.muted}>Use the Share menu in any app</T>
@@ -249,7 +244,7 @@ export default function Home() {
     return (
       <View style={{ flex: 1, backgroundColor: colors.base100 }}>
         {layout.phone ? <PhoneHeader /> : null}
-        <ScrollView contentContainerStyle={{ padding: pad, maxWidth: 720, width: '100%', alignSelf: 'center' }}>{body}</ScrollView>
+        <ScrollView dock contentContainerStyle={{ padding: pad, paddingBottom: layout.phone ? 130 : pad, maxWidth: 720, width: '100%', alignSelf: 'center' }}>{body}</ScrollView>
       </View>
     );
   }
@@ -259,7 +254,7 @@ export default function Home() {
     return (
       <View style={{ flex: 1, backgroundColor: colors.base100 }}>
         <PhoneHeader />
-        <ScrollView contentContainerStyle={{ paddingHorizontal: pad, paddingTop: 4, paddingBottom: 20 }}>
+        <ScrollView dock contentContainerStyle={{ paddingHorizontal: pad, paddingTop: 4, paddingBottom: 130 }}>
           <FoundPhone data={data} onClear={clearMedia} onContinue={() => setSheet(true)} onPreview={() => setChap(true)} />
         </ScrollView>
         <QualitySheet visible={sheet} onClose={() => setSheet(false)} />

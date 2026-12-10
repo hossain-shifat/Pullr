@@ -5,7 +5,7 @@ import { sizes, type } from '../theme/tokens';
 import { useApp } from '../state/AppContext';
 import { fmtOpt } from '../lib/format';
 import { Feather } from '@expo/vector-icons';
-import { T, Chip, ChaptersBadge, Button, IconButton, Radio, Thumb, Sheet } from './Ui';
+import { T, Chip, ChaptersBadge, Button, IconButton, Radio, Thumb, Sheet, Segmented } from './Ui';
 
 /** Option row: 64px min, radius 6, constant 1.5px border (no layout shift on select). Audio selection uses magenta. */
 export function OptionRow({ option, selected, onPress, thumbnail }) {
@@ -66,7 +66,7 @@ function PickRowSimple({ icon, title, sub, size, selected, onPress, audio }) {
   const { colors } = useTheme();
   const accent = audio ? colors.audio : colors.primary;
   return (
-    <Pressable accessibilityRole="radio" accessibilityState={{ selected }} onPress={onPress} style={({ pressed }) => ({ minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12, opacity: pressed ? 0.8 : 1 })}>
+    <Pressable accessibilityRole="radio" accessibilityState={{ selected }} onPress={onPress} style={({ pressed }) => ({ minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, marginTop: 10, borderRadius: 14, borderWidth: 1, borderColor: colors.line, backgroundColor: selected ? colors.well : colors.base200, boxShadow: selected || pressed ? colors.inset : colors.raised })}>
       <Feather name={icon} size={20} color={colors.muted} />
       <View style={{ flex: 1 }}>
         <T size={type.option} weight="semibold" numberOfLines={1}>{title}</T>
@@ -83,6 +83,7 @@ function PickRowSimple({ icon, title, sub, size, selected, onPress, audio }) {
 export function QualitySheet({ visible, onClose }) {
   const { colors } = useTheme();
   const [more, setMore] = React.useState(false);
+  const [tab, setTab] = React.useState(null);
   const { media, selectedId, setSelectedId, selectedOption, startDownload, creating } = useApp();
   const data = media.data;
   if (!data) return null;
@@ -96,13 +97,15 @@ export function QualitySheet({ visible, onClose }) {
   const aName = (o, i) => (more ? `${o.label} · ${o.container}` : i === 0 && aShow.length > 1 ? 'Fast' : 'Best quality');
   const vName = (o, i) => (more ? `${o.label} · ${o.container}` : vid.length > 1 && o === vid[0] ? `Fast (${o.label})` : o === vid[vid.length - 1] ? `High quality (${o.label})` : o.label);
   const sub = (o) => (o.kind === 'video' ? [o.codec, o.fps ? `${o.fps} FPS` : null].filter(Boolean).join(' · ') : [o.codec, o.bitrate ? `${o.bitrate} kbps` : null].filter(Boolean).join(' · '));
+  const kind = !vid.length ? 'audio' : !aud.length ? 'video' : tab || (selectedOption?.kind === 'audio' ? 'audio' : 'video');
+  // Switching tabs also moves the selection, so Download never starts a hidden choice.
+  const pickTab = (k) => { setTab(k); const list = k === 'audio' ? audSorted : vid; if (!list.some((o) => o.id === selectedId) && list.length) setSelectedId(list[list.length - 1].id); };
   return (
     <Sheet visible={visible} onClose={() => { setMore(false); onClose(); }} title="Download video as"
       footer={<Button label="Download" flex={1} disabled={!selectedOption} loading={creating} height={sizes.sheetFooterBtn} onPress={async () => { const ok = await startDownload(); if (ok) { setMore(false); onClose(); } }} />}>
-      {aShow.length ? <T size={type.body} color={colors.muted} style={{ marginTop: 8 }}>Music</T> : null}
-      {aShow.map((o, i) => <PickRowSimple key={o.id} audio icon="music" title={aName(o, i)} sub={more ? sub(o) : null} size={fmtOpt(o)} selected={selectedId === o.id} onPress={() => setSelectedId(o.id)} />)}
-      {vShow.length ? <T size={type.body} color={colors.muted} style={{ marginTop: 12 }}>Video</T> : null}
-      {vShow.map((o, i) => <PickRowSimple key={o.id} icon="play-circle" title={vName(o, i)} sub={more ? sub(o) : null} size={fmtOpt(o)} selected={selectedId === o.id} onPress={() => setSelectedId(o.id)} />)}
+      {vid.length && aud.length ? <Segmented options={[['video', 'Video'], ['audio', 'Audio']]} value={kind} onChange={pickTab} /> : null}
+      {(kind === 'audio' ? aShow : []).map((o, i) => <PickRowSimple key={o.id} audio icon="music" title={aName(o, i)} sub={more ? sub(o) : null} size={fmtOpt(o)} selected={selectedId === o.id} onPress={() => setSelectedId(o.id)} />)}
+      {(kind === 'video' ? vShow : []).map((o, i) => <PickRowSimple key={o.id} icon="play-circle" title={vName(o, i)} sub={more ? sub(o) : null} size={fmtOpt(o)} selected={selectedId === o.id} onPress={() => setSelectedId(o.id)} />)}
       {(aud.length > aQuick.length || vid.length > vQuick.length || more) ? (
         <Pressable accessibilityRole="button" onPress={() => setMore((m) => !m)} style={{ marginTop: 8, minHeight: 56, borderTopWidth: 1, borderTopColor: colors.line, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <T size={type.option} weight="semibold">More formats</T>

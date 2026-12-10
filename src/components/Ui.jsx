@@ -1,5 +1,6 @@
 import React from 'react';
-import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Animated, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AnimatedPressable, usePressScale, useEased, useSpring, Scroll as ScrollView } from '../lib/motion';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { useTheme } from '../theme/ThemeProvider';
@@ -43,43 +44,51 @@ export function Button({ label, icon, onPress, variant = 'primary', disabled, lo
   const { colors } = useTheme();
   const h = Math.min(height, 48); // buttons never taller than 48
   const primary = variant === 'primary';
-  const bg = primary ? (disabled ? colors.base300 : colors.primary) : colors.base300;
+  const bg = primary ? (disabled ? colors.base300 : colors.primary) : colors.base200;
   const fg = primary ? (disabled ? colors.muted : colors.primaryContent) : colors.text;
+  const ps = usePressScale();
   return (
-    <Pressable
+    <AnimatedPressable
+      onPressIn={ps.onPressIn} onPressOut={ps.onPressOut}
       accessibilityRole="button"
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled || loading}
       onPress={onPress}
-      style={({ pressed, focused }) => [{
+      style={[{
         height: h, minWidth: sizes.tap, borderRadius: sizes.radiusButton, backgroundColor: bg,
-        borderWidth: primary ? 0 : 1, borderColor: colors.line, opacity: pressed ? 0.85 : 1,
+        borderWidth: primary ? 0 : 1, borderColor: colors.line, boxShadow: disabled || ps.pressed ? colors.inset : colors.raised,
         flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 16,
-        flex, outlineWidth: focused ? 2 : 0, outlineColor: colors.primary,
+        flex, transform: [{ scale: ps.scale }],
       }, style]}
     >
       {loading ? <ActivityIndicator color={fg} /> : icon ? <Feather name={icon} size={18} color={fg} /> : null}
       <T size={15} weight="semibold" color={fg} style={{ textAlign: 'center', flexShrink: 1 }}>{label}</T>
-    </Pressable>
+    </AnimatedPressable>
   );
 }
 
 export function IconButton({ name, onPress, label, size = 24, color, style, badge }) {
   const { colors } = useTheme();
+  const ps = usePressScale(0.9);
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={4}
-      style={({ pressed }) => [{ width: sizes.tap, height: sizes.tap, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 }, style]}>
-      <Feather name={name} size={size} color={color || colors.text} />
+    <AnimatedPressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={4} onPressIn={ps.onPressIn} onPressOut={ps.onPressOut}
+      style={[{ width: sizes.tap, height: sizes.tap, alignItems: 'center', justifyContent: 'center', transform: [{ scale: ps.scale }] }, style]}>
+      <>
+      <View style={{ width: 32, height: 32, borderRadius: 10, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.base200, boxShadow: ps.pressed ? colors.inset : colors.raised, alignItems: 'center', justifyContent: 'center' }}>
+        <Feather name={name} size={Math.min(size, 18)} color={color || colors.text} />
+      </View>
       {badge ? <View style={{ position: 'absolute', top: 4, right: 2 }}>{badge}</View> : null}
-    </Pressable>
+      </>
+    </AnimatedPressable>
   );
 }
 
 export function ProgressBar({ value = 0, color, height = 4, indeterminate }) {
   const { colors } = useTheme();
+  const w = useEased(Math.max(0, Math.min(100, indeterminate ? 30 : value)), 400);
   return (
-    <View style={{ height, borderRadius: height / 2, backgroundColor: colors.base300, overflow: 'hidden' }}>
-      <View style={{ height, width: `${Math.max(0, Math.min(100, indeterminate ? 30 : value))}%`, backgroundColor: color || colors.primary, borderRadius: height / 2 }} />
+    <View style={{ height, borderRadius: height / 2, backgroundColor: colors.well, overflow: 'hidden' }}>
+      <Animated.View style={{ height, width: w.interpolate({ inputRange: [0, 100], outputRange: ['0%', '100%'] }), backgroundColor: color || colors.primary, borderRadius: height / 2 }} />
     </View>
   );
 }
@@ -125,7 +134,7 @@ export const Divider = () => { const { colors } = useTheme(); return <View style
 
 export function Card({ children, style, padded }) {
   const { colors } = useTheme();
-  return <View style={[{ backgroundColor: colors.base200, borderColor: colors.line, borderWidth: 1, borderRadius: sizes.radiusCard, padding: padded ? 16 : 0, overflow: 'hidden' }, style]}>{children}</View>;
+  return <View style={[{ backgroundColor: colors.base200, borderColor: colors.line, borderWidth: 1, borderRadius: sizes.radiusCard, boxShadow: colors.raised, padding: padded ? 16 : 0, overflow: 'hidden' }, style]}>{children}</View>;
 }
 
 export function EmptyDashed({ children, style }) {
@@ -154,23 +163,19 @@ export function Glyph({ size = 24, color = '#031A10' }) {
 
 /** App tile: emerald gradient look (two-tone) with the glyph. */
 export function LogoTile({ size = 36, radius }) {
-  const { colors } = useTheme();
-  return (
-    <View style={{ width: size, height: size, borderRadius: radius ?? size * 0.28, backgroundColor: '#13D88F', borderWidth: size * 0.03, borderColor: '#2BE8A2', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-      <View style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: '45%', backgroundColor: '#00B472', opacity: 0.55 }} />
-      <Glyph size={size * 0.68} color="#04281A" />
-    </View>
-  );
+  // The real app icon, so the in-app logo always matches the launcher icon.
+  return <Image source={require('../../assets/icon.png')} accessibilityLabel="Pullr" style={{ width: size, height: size, borderRadius: radius ?? size * 0.23 }} />;
 }
 
 /** Square outlined icon button (back / search / more). */
-export function SquareBtn({ name, onPress, label, size = 44, color, style }) {
+export function SquareBtn({ name, onPress, label, size = 32, color, style }) {
   const { colors } = useTheme();
+  const ps = usePressScale(0.9);
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={4}
-      style={({ pressed }) => [{ width: size, height: size, borderRadius: 14, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.base200, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 }, style]}>
+    <AnimatedPressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={4} onPressIn={ps.onPressIn} onPressOut={ps.onPressOut}
+      style={[{ transform: [{ scale: ps.scale }], width: size, height: size, borderRadius: 10, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.base200, boxShadow: ps.pressed ? colors.inset : colors.raised, alignItems: 'center', justifyContent: 'center' }, style]}>
       <Feather name={name} size={size * 0.45} color={color || colors.text} />
-    </Pressable>
+    </AnimatedPressable>
   );
 }
 
@@ -202,7 +207,7 @@ export function Sheet({ visible, onClose, title, subtitle, children, footer, max
                 <T size={type.sheet + 4} weight="display">{title}</T>
                 {subtitle ? <T size={type.body} color={colors.muted}>{subtitle}</T> : null}
               </View>
-              <SquareBtn name="x" label="Close" onPress={onClose} size={40} />
+              <SquareBtn name="x" label="Close" onPress={onClose} />
             </View>
           ) : null}
           <ScrollView style={{ flexShrink: 1 }} nestedScrollEnabled keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 12 }}>{children}</ScrollView>
@@ -217,10 +222,10 @@ export function Sheet({ visible, onClose, title, subtitle, children, footer, max
 export function Segmented({ options, value, onChange }) {
   const { colors } = useTheme();
   return (
-    <View style={{ flexDirection: 'row', padding: 4, gap: 4, borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.base100 }}>
+    <View style={{ flexDirection: 'row', padding: 4, gap: 4, borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.well, boxShadow: colors.inset }}>
       {options.map(([k, l]) => (
         <Pressable key={String(k)} accessibilityRole="button" onPress={() => onChange(k)}
-          style={{ flex: 1, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: value === k ? colors.primary : 'transparent' }}>
+          style={{ flex: 1, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: value === k ? colors.primary : 'transparent', boxShadow: value === k ? colors.raised : undefined }}>
           <T size={type.body} weight="bold" color={value === k ? colors.primaryContent : colors.text} numberOfLines={1}>{l}</T>
         </Pressable>
       ))}
@@ -235,7 +240,7 @@ export function Section({ title, children, color }) {
   return (
     <View style={{ gap: 8 }}>
       {title ? <T size={type.label} weight="bold" color={color || colors.muted} style={{ letterSpacing: 1.2, paddingHorizontal: 4 }}>{title.toUpperCase()}</T> : null}
-      <View style={{ borderRadius: sizes.radiusCard, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.base200, overflow: 'hidden' }}>
+      <View style={{ borderRadius: sizes.radiusCard, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.base200, boxShadow: colors.raised, overflow: 'hidden' }}>
         {kids.map((c, i) => <View key={i}>{c}{i < kids.length - 1 ? <View style={{ height: 1, backgroundColor: colors.line, marginHorizontal: 16 }} /> : null}</View>)}
       </View>
     </View>
@@ -247,7 +252,7 @@ export function ListRow({ title, hint, value, onPress, right, chevron = true, da
   const { colors } = useTheme();
   const Body = (
     <View style={{ minHeight: 56, paddingHorizontal: 16, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-      {icon ? <View style={{ width: 36, height: 36, borderRadius: 12, backgroundColor: colors.base300, alignItems: 'center', justifyContent: 'center' }}><Feather name={icon} size={18} color={danger ? colors.error : colors.primary} /></View> : null}
+      {icon ? <View style={{ width: 36, height: 36, borderRadius: 12, backgroundColor: colors.well, boxShadow: colors.inset, alignItems: 'center', justifyContent: 'center' }}><Feather name={icon} size={18} color={danger ? colors.error : colors.primary} /></View> : null}
       <View style={{ flex: 1 }}>
         <T size={type.option} weight="semibold" color={danger ? colors.error : colors.text}>{title}</T>
         {hint ? <T size={type.meta} color={colors.muted} style={{ marginTop: 2 }} numberOfLines={2}>{hint}</T> : null}
@@ -257,7 +262,7 @@ export function ListRow({ title, hint, value, onPress, right, chevron = true, da
       {onPress && chevron && !right ? <Feather name="chevron-right" size={18} color={colors.muted} /> : null}
     </View>
   );
-  return onPress ? <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}>{Body}</Pressable> : Body;
+  return onPress ? <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ backgroundColor: pressed ? colors.well : 'transparent' })}>{Body}</Pressable> : Body;
 }
 
 /** Selectable option row for pickers (radio on the right, optional "Recommended" tag). */
@@ -265,7 +270,7 @@ export function OptionPick({ title, hint, tag, selected, onPress }) {
   const { colors } = useTheme();
   return (
     <Pressable accessibilityRole="radio" accessibilityState={{ selected }} onPress={onPress}
-      style={{ minHeight: 60, paddingHorizontal: 14, paddingVertical: 10, marginBottom: 6, borderRadius: 16, borderWidth: 1.5, borderColor: selected ? colors.primary : 'transparent', backgroundColor: selected ? colors.selectedBg : 'transparent', flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      style={{ minHeight: 60, paddingHorizontal: 14, paddingVertical: 10, marginBottom: 6, borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: selected ? colors.well : colors.base200, boxShadow: selected ? colors.inset : colors.raised, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
       <View style={{ flex: 1 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <T size={type.option + 1} weight="display">{title}</T>
@@ -280,10 +285,12 @@ export function OptionPick({ title, hint, tag, selected, onPress }) {
 
 export function Toggle({ value, onChange }) {
   const { colors } = useTheme();
+  const x = useSpring(value ? 1 : 0, { speed: 18, bounciness: 16 });
+  const ps = usePressScale(0.94);
   return (
-    <Pressable accessibilityRole="switch" accessibilityState={{ checked: !!value }} onPress={() => onChange(!value)}
-      style={{ width: 52, height: 30, borderRadius: 15, padding: 3, backgroundColor: value ? colors.primary : colors.base300, justifyContent: 'center', alignItems: value ? 'flex-end' : 'flex-start' }}>
-      <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: value ? colors.primaryContent : colors.muted }} />
-    </Pressable>
+    <AnimatedPressable accessibilityRole="switch" onPressIn={ps.onPressIn} onPressOut={ps.onPressOut} accessibilityState={{ checked: !!value }} onPress={() => onChange(!value)}
+      style={{ transform: [{ scale: ps.scale }], width: 52, height: 30, borderRadius: 15, padding: 3, backgroundColor: colors.well, borderWidth: 1, borderColor: colors.line, boxShadow: colors.inset, justifyContent: 'center' }}>
+      <Animated.View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: value ? colors.primary : colors.muted, boxShadow: colors.raised, transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [0, 22] }) }, { scaleX: ps.scale.interpolate({ inputRange: [0.94, 1], outputRange: [1.18, 1] }) }] }} />
+    </AnimatedPressable>
   );
 }

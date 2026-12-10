@@ -15,7 +15,7 @@ export default function Licenses() {
   const list = LICENSES.filter((l) => (l.name + l.license).toLowerCase().includes(q.trim().toLowerCase()));
   return (
     <InfoPage title="Open-source licenses">
-      <View style={{ height: 48, borderRadius: sizes.radiusButton, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.base200, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, gap: 8 }}>
+      <View style={{ height: 48, borderRadius: sizes.radiusButton, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.well, boxShadow: colors.inset, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, gap: 8 }}>
         <Feather name="search" size={18} color={colors.muted} />
         <TextInput value={q} onChangeText={setQ} placeholder="Search licenses" placeholderTextColor={colors.muted} autoCapitalize="none" style={{ flex: 1, color: colors.text, fontFamily: type.family.regular, fontSize: 15, outlineWidth: 0 }} />
       </View>

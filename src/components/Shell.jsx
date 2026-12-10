@@ -1,7 +1,8 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { ConfirmHost } from './ConfirmModal';
 import { LocationPrompt } from './LocationPrompt';
-import { Pressable, TextInput, View } from 'react-native';
+import { Animated, Easing, Pressable, TextInput, View } from 'react-native';
+import { AnimatedPressable, dur, dockHide, showDock, useSpring, usePressScale } from '../lib/motion';
 import { Feather } from '@expo/vector-icons';
 import { usePathname, useRouter, Slot } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -67,6 +68,24 @@ export function ThemeToggle() {
   );
 }
 
+function NavTab({ it, active, badge, onPress }) {
+  const { colors } = useTheme();
+  const on = useSpring(active ? 1 : 0, { speed: 16, bounciness: 18 });
+  const ps = usePressScale(0.94);
+  const c = active ? colors.primary : colors.muted;
+  return (
+    <AnimatedPressable accessibilityRole="tab" accessibilityLabel={it.label} accessibilityState={{ selected: active }} onPress={onPress} onPressIn={ps.onPressIn} onPressOut={ps.onPressOut}
+      style={{ flex: 1, height: 52, borderRadius: 20, alignItems: 'center', justifyContent: 'center', gap: 2, transform: [{ scale: ps.scale }] }}>
+      <Animated.View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, borderRadius: 20, backgroundColor: colors.well, boxShadow: colors.inset, opacity: on.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: 'clamp' }), transform: [{ scale: on.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1] }) }] }} />
+      <Animated.View style={{ transform: [{ scale: on.interpolate({ inputRange: [0, 1], outputRange: [1, 1.18] }) }, { translateY: on.interpolate({ inputRange: [0, 1], outputRange: [0, -2] }) }] }}>
+        <Feather name={it.icon} size={20} color={c} />
+        {badge ? <View style={{ position: 'absolute', top: -8, right: -12 }}><CountBadge count={badge} size={18} /></View> : null}
+      </Animated.View>
+      <T size={sizes.navLabel} weight="bold" color={c}>{it.label}</T>
+    </AnimatedPressable>
+  );
+}
+
 function BottomNav() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -74,24 +93,11 @@ function BottomNav() {
   const pathname = usePathname();
   const { activeCount } = useApp();
   return (
-    <View pointerEvents="box-none" style={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 10, paddingTop: 6, backgroundColor: colors.base100 }}>
-      <View style={{ height: 64, flexDirection: 'row', alignItems: 'center', padding: 6, gap: 4, borderRadius: 32, backgroundColor: colors.base200, borderWidth: 1, borderColor: colors.line }}>
-        {NAV.map((it) => {
-          const active = isActive(pathname, it);
-          const c = active ? colors.primaryContent : colors.muted;
-          return (
-            <Pressable key={it.key} accessibilityRole="tab" accessibilityLabel={it.label} accessibilityState={{ selected: active }} onPress={() => router.navigate(it.path)}
-              style={{ flex: active ? 1.6 : 1, height: 52, borderRadius: 26, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: active ? colors.primary : 'transparent' }}>
-              <View>
-                <Feather name={it.icon} size={22} color={c} />
-                {it.key === 'downloads' && activeCount ? <View style={{ position: 'absolute', top: -8, right: -12 }}><CountBadge count={activeCount} size={18} /></View> : null}
-              </View>
-              {active ? <T size={sizes.navLabel + 2} weight="bold" color={c}>{it.label}</T> : null}
-            </Pressable>
-          );
-        })}
+    <Animated.View pointerEvents="box-none" style={{ position: 'absolute', left: 16, right: 16, bottom: insets.bottom + 12, opacity: dockHide.interpolate({ inputRange: [0, 1], outputRange: [1, 0.2], extrapolate: 'clamp' }), transform: [{ translateY: dockHide.interpolate({ inputRange: [0, 1], outputRange: [0, 120] }) }] }}>
+      <View pointerEvents="box-none" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, padding: 8, borderRadius: 28, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.base200, boxShadow: colors.raised }}>
+        {NAV.map((it) => <NavTab key={it.key} it={it} active={isActive(pathname, it)} badge={it.key === 'downloads' ? activeCount : 0} onPress={() => router.navigate(it.path)} />)}
       </View>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -204,6 +210,25 @@ function WideHeader() {
   );
 }
 
+/** Route transition: slides in from the side the tab sits on (or from the right when going deeper), with a small bounce. */
+function ScreenFade({ children }) {
+  const path = usePathname();
+  const v = useRef(new Animated.Value(1)).current;
+  const prev = useRef(-1);
+  const dir = useRef(1);
+  useEffect(() => {
+    const idx = NAV.findIndex((it) => isActive(path, it));
+    dir.current = idx >= 0 && prev.current >= 0 && idx < prev.current ? -1 : 1;
+    prev.current = idx >= 0 ? idx : prev.current;
+    showDock();
+    v.setValue(0);
+    Animated.spring(v, { toValue: 1, speed: dur(1) ? 16 : 1000, bounciness: 5, useNativeDriver: true }).start();
+  }, [path, v]);
+  return (
+    <Animated.View style={{ flex: 1, opacity: v.interpolate({ inputRange: [0, 0.6], outputRange: [0, 1], extrapolate: 'clamp' }), transform: [{ translateX: v.interpolate({ inputRange: [0, 1], outputRange: [dir.current * 36, 0] }) }] }}>{children}</Animated.View>
+  );
+}
+
 export function AppShell() {
   const { colors } = useTheme();
   const layout = useLayout();
@@ -216,7 +241,7 @@ export function AppShell() {
         <View style={{ flex: 1 }}>
           {layout.wide ? <WideHeader /> : null}
           <ClipboardBanner />
-          <View style={{ flex: 1 }}><Slot /></View>
+          <ScreenFade><Slot /></ScreenFade>
           {layout.phone ? <BottomNav /> : null}
         </View>
         <Toast toast={toast} />

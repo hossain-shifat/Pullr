@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Modal, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Modal, Pressable, TextInput, View } from 'react-native';
+import { Scroll as ScrollView } from '../src/lib/motion';
 import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -204,7 +205,7 @@ export default function Downloads() {
           <FilterRow label="SORT" options={SORTS} value={sort} onChange={setSort} />
         </View>
       ) : null}
-      <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
+      <ScrollView dock contentContainerStyle={{ paddingBottom: 130 }}>
         {twoCol ? <View style={{ flexDirection: 'row', gap: 16, paddingHorizontal: 16 }}><View style={{ flex: 1 }}>{ActiveList}</View><View style={{ flex: 1 }}>{DoneList}</View></View> : tab === 'active' ? ActiveList : <>{active.length && type_ === 'all' ? ActiveList : null}{DoneList}</>}
       </ScrollView>
       <MenuSheet visible={!!menu} title={menu?.title} items={menu?.items || []} onClose={() => setMenu(null)} />

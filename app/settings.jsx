@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, Switch, TextInput, View, Pressable } from 'react-native';
+import { ActivityIndicator, Switch, TextInput, View, Pressable } from 'react-native';
+import { Scroll as ScrollView } from '../src/lib/motion';
 import Constants from 'expo-constants';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../src/theme/ThemeProvider';
@@ -67,7 +68,7 @@ function Small({ label, icon, onPress, variant = 'secondary', loading, flex, dis
   return (
     <Pressable accessibilityRole="button" disabled={disabled || loading} onPress={onPress}
       style={({ pressed }) => ({ height: 36, minWidth: 76, flex, paddingHorizontal: 14, borderRadius: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-        backgroundColor: primary ? colors.primary : colors.base300, borderWidth: primary ? 0 : 1, borderColor: colors.line, opacity: pressed || disabled ? 0.75 : 1 })}>
+        backgroundColor: primary ? colors.primary : colors.base200, borderWidth: 1, borderColor: primary ? colors.primary : colors.line, boxShadow: pressed || disabled ? colors.inset : colors.raised })}>
       {loading ? <ActivityIndicator size="small" color={fg} /> : icon ? <Feather name={icon} size={15} color={fg} /> : null}
       <T size={13} weight="semibold" color={fg} numberOfLines={1}>{label}</T>
     </Pressable>
@@ -81,7 +82,7 @@ function Field({ value, onSave, placeholder, secure, keyboardType }) {
   return (
     <TextInput value={v} onChangeText={setV} onBlur={() => v !== (value || '') && onSave(v.trim())} onSubmitEditing={() => onSave(v.trim())} placeholder={placeholder} placeholderTextColor={colors.muted}
       secureTextEntry={secure} autoCapitalize="none" autoCorrect={false} keyboardType={keyboardType}
-      style={{ height: 42, borderRadius: sizes.radiusButton, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.base100, paddingHorizontal: 12, color: colors.text, fontFamily: type.family.regular, fontSize: 15 }} />
+      style={{ height: 42, borderRadius: sizes.radiusButton, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.well, boxShadow: colors.inset, paddingHorizontal: 12, color: colors.text, fontFamily: type.family.regular, fontSize: 15 }} />
   );
 }
 
@@ -116,12 +117,12 @@ export default function Settings() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.base100 }}>
       {layout.phone ? <View style={{ paddingTop: insets.top + 4, paddingHorizontal: 16, height: 56 + insets.top, justifyContent: 'center' }}><T size={type.page} weight="display">Settings</T></View> : null}
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 20, maxWidth: 720, width: '100%', alignSelf: 'center', paddingBottom: 40 }}>
+      <ScrollView dock contentContainerStyle={{ padding: 16, gap: 20, maxWidth: 720, width: '100%', alignSelf: 'center', paddingBottom: 130 }}>
         {s ? (
           <Group title="SAVE LOCATION">
             <View style={{ paddingHorizontal: 16, paddingVertical: 14, gap: 12 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                <View style={{ width: 40, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.base300 }}><Feather name="folder" size={20} color={colors.primary} /></View>
+                <View style={{ width: 40, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.well, boxShadow: colors.inset }}><Feather name="folder" size={20} color={colors.primary} /></View>
                 <View style={{ flex: 1 }}>
                   <T size={type.meta} color={colors.muted}>{customFolder ? 'Downloads are saved to' : 'Default location'}</T>
                   <T size={type.option} weight="semibold" numberOfLines={2}>{folderLabel}</T>
@@ -166,7 +167,7 @@ export default function Settings() {
             </View>
           </Row>
           <Row label="Clean temporary files" hint="Leftovers of finished or cancelled jobs"><Small label="Clean" variant="secondary" onPress={clean} /></Row>
-          {s ? <StackRow label="Advanced yt-dlp arguments" hint="Optional. Example: --extractor-args youtube:player_client=android_vr"><Field value={s.extraArgs} onSave={(v) => set({ extraArgs: v })} placeholder="None" /></StackRow> : null}
+          {s ? <ListRow icon="terminal" title="Advanced yt-dlp arguments" hint="Optional, for experts" value={s.extraArgs ? 'Custom' : 'None'} onPress={() => router.navigate('/arguments')} /> : null}
         </Group>
 
         <Group title="STORAGE">

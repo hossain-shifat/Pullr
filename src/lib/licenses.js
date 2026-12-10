@@ -6,8 +6,7 @@ export const LICENSES = [
   { id: 'python', name: 'Python runtime', license: 'PSF', desc: 'Bundled by youtubedl-android.', url: 'https://www.python.org' },
   { id: 'react-native', name: 'React Native', license: 'MIT', desc: 'Mobile UI framework.', url: 'https://reactnative.dev' },
   { id: 'expo', name: 'Expo', license: 'MIT', desc: 'App platform, router and native modules.', url: 'https://expo.dev' },
-  { id: 'inter', name: 'Inter', license: 'OFL-1.1', desc: 'Body typeface.', url: 'https://rsms.me/inter' },
-  { id: 'space-grotesk', name: 'Space Grotesk', license: 'OFL-1.1', desc: 'Display typeface.', url: 'https://fonts.google.com/specimen/Space+Grotesk' },
+  { id: 'plus-jakarta-sans', name: 'Plus Jakarta Sans', license: 'OFL-1.1', desc: 'Interface typeface.', url: 'https://fonts.google.com/specimen/Plus+Jakarta+Sans' },
   { id: 'feather', name: 'Feather Icons', license: 'MIT', desc: 'Interface icons.', url: 'https://feathericons.com' },
 ];
 export const LICENSE_TEXT = {

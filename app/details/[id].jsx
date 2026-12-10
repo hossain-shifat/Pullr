@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { View } from 'react-native';
+import { Scroll as ScrollView } from '../../src/lib/motion';
 import { Feather } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -98,7 +99,7 @@ export default function Details() {
         <T size={type.page} weight="display" style={{ flex: 1 }}>Details</T>
       </View>
       {err ? <T color={colors.error} style={{ padding: 20 }}>{err}</T> : !job ? <T color={colors.muted} style={{ padding: 20 }}>Loading…</T> : (
-        <ScrollView contentContainerStyle={{ padding: 16, gap: 20, maxWidth: 760, width: '100%', alignSelf: 'center', paddingBottom: 32 + insets.bottom }}>
+        <ScrollView dock contentContainerStyle={{ padding: 16, gap: 20, maxWidth: 760, width: '100%', alignSelf: 'center', paddingBottom: 130 + insets.bottom }}>
           {/* hero */}
           <Card>
             <Thumb uri={job.thumbnail} width="100%" radius={0} style={{ aspectRatio: 16 / 9 }}>
@@ -145,7 +146,7 @@ export default function Details() {
 
           {done && job.hasFile ? (
             <View style={{ flexDirection: 'row', gap: 8 }}>
-              <Button label="Play" icon="play" flex={1.4} onPress={() => act(openJobFile)} />
+              <Button label="Play" icon="play" flex={1.4} onPress={() => setPlay(true)} />
               <Button label="Open" icon="external-link" variant="secondary" flex={1} onPress={() => act(openJobFile)} />
               <Button label="Share" icon="share-2" variant="secondary" flex={1} onPress={() => act(shareJobFile)} />
             </View>
@@ -162,17 +163,18 @@ export default function Details() {
           ) : null}
 
           {/* file */}
-          <Section title="FILE">
-            <Card>
-              <Line icon="film" label="Quality" value={jobRes(job) || job.label} />
-              <Line icon="maximize" label={done && job.media?.width ? 'Actual resolution' : 'Resolution'} value={jobRes(job)} />
-              <Line icon="package" label="Format" value={job.container} />
-              <Line icon="video" label="Video codec" value={job.media?.videoCodec || job.vcodec} />
-              <Line icon="volume-2" label="Audio codec" value={job.media?.audioCodec || job.acodec} />
-              <Line icon="database" label="Size" value={job.fileSize ? fmtBytes(job.fileSize) : job.estSize ? `${fmtBytes(job.estSize)} (expected)` : 'Unavailable'} />
-              <Line icon="clock" label="Duration" value={job.duration ? fmtDuration(job.duration) : null} />
-              <Line icon="folder" label="Location" value={done ? (job.location || (job.kind === 'video' ? 'Movies/Pullr' : 'Music/Pullr')) : null} last />
-            </Card>
+          <Section title="File">
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+              {[['Resolution', jobRes(job) || job.label], ['Format', job.container], ['Video', job.media?.videoCodec || job.vcodec], ['Audio', job.media?.audioCodec || job.acodec],
+                ['Size', job.fileSize ? fmtBytes(job.fileSize) : job.estSize ? `~${fmtBytes(job.estSize)}` : null], ['Length', job.duration ? fmtDuration(job.duration) : null]]
+                .filter(([, v]) => v).map(([k, v]) => (
+                  <View key={k} style={{ flexGrow: 1, flexBasis: '30%', padding: 10, gap: 2, borderRadius: 12, backgroundColor: colors.well, boxShadow: colors.inset }}>
+                    <T size={type.label} color={colors.muted}>{k}</T>
+                    <T size={13} weight="bold" numberOfLines={1}>{v}</T>
+                  </View>
+                ))}
+            </View>
+            {done ? <Card><Line icon="folder" label="Location" value={job.location || (job.kind === 'video' ? 'Movies/Pullr' : 'Music/Pullr')} last /></Card> : null}
           </Section>
 
           {/* source */}
