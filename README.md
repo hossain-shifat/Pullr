@@ -13,10 +13,36 @@
   <img alt="Platform" src="https://img.shields.io/badge/platform-Android-1B5E3A?style=flat-square">
   <img alt="Expo SDK" src="https://img.shields.io/badge/Expo%20SDK-58-1B5E3A?style=flat-square">
   <img alt="License" src="https://img.shields.io/badge/license-GPL--3.0-1B5E3A?style=flat-square">
-  <img alt="Version" src="https://img.shields.io/badge/version-2.6.8-1B5E3A?style=flat-square">
+  <a href="https://github.com/hossain-shifat/Pullr/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/hossain-shifat/Pullr?color=1B5E3A&style=flat-square&label=release"></a>
+  <a href="https://github.com/hossain-shifat/Pullr/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/hossain-shifat/Pullr/total?color=1B5E3A&style=flat-square&label=downloads"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/hossain-shifat/Pullr/releases/latest"><b>Download</b></a> ·
+  <a href="https://github.com/hossain-shifat/Pullr/releases"><b>Releases</b></a> ·
+  <a href="#why-pullr-is-different">Why Pullr</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#build-it">Build it</a> ·
+  <a href="https://github.com/hossain-shifat/Pullr/issues">Issues</a>
 </p>
 
 ---
+
+## Download
+
+Ready-made APKs are on the [**Releases tab**](https://github.com/hossain-shifat/Pullr/releases). Open the newest release and download the file ending in `.apk` under **Assets**.
+
+[![Get the latest APK](https://img.shields.io/badge/Get%20the%20latest%20APK-1B5E3A?style=for-the-badge&logo=github&logoColor=white)](https://github.com/hossain-shifat/Pullr/releases/latest)
+
+**Install**
+1. Download the APK on your phone.
+2. Open it. If Android asks, allow **Install unknown apps** for your browser or file manager.
+3. Uninstall older Pullr builds first if the install fails.
+4. Open Pullr, allow notifications, and set battery to **Unrestricted** so long downloads keep running.
+
+Every release also includes **Source code (zip / tar.gz)**, so the source is always available with the APK, as the GPL requires.
+
+Requires Android 10 or newer. Builds are for ARM phones (arm64-v8a and armeabi-v7a), not x86 emulators.
 
 ## Preview
 
@@ -102,8 +128,8 @@ Pullr uses a native module, so it needs a real APK. Expo Go cannot run the downl
 **Requirements:** Node.js 22 or newer, and either the Android SDK (local build) or an Expo EAS account (cloud build).
 
 ```bash
-git clone <your-repo-url> pullr
-cd pullr
+git clone https://github.com/hossain-shifat/Pullr.git
+cd Pullr
 npm install
 
 # Local build on a connected phone or emulator
@@ -120,7 +146,7 @@ eas init
 eas build -p android --profile preview
 ```
 
-Open the build link on your phone and install the APK. Uninstall older Pullr builds first.
+Open the build link on your phone and install the APK. Or grab a ready build from the [Releases page](https://github.com/hossain-shifat/Pullr/releases/latest) and allow "Install unknown apps" for your browser or file manager. Uninstall older Pullr builds first.
 
 **First launch**
 1. The first analyze or download unpacks the engine, which takes a few seconds.
@@ -178,6 +204,6 @@ The in-app **Licenses** screen lists every component.
 
 ## License
 
-Copyright (C) 2026 Human Tourch
+Copyright (C) 2026 Hossain Shifat
 
 This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, version 3. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY, without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the [LICENSE](LICENSE) file.
