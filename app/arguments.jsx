@@ -8,7 +8,7 @@ import { useApp } from '../src/state/AppContext';
 import { InfoPage } from '../src/components/InfoPage';
 import { T, Button, Card } from '../src/components/Ui';
 
-const QUICK = ['--embed-subs', '--embed-thumbnail', '--no-playlist', '--retries 10'];
+const QUICK = ['--retries 10', '--socket-timeout 30', '--extractor-args youtube:player_client=android_vr'];
 
 export default function Arguments() {
   const { colors } = useTheme();

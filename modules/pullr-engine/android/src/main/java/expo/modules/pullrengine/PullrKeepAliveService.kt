@@ -28,13 +28,13 @@ class PullrKeepAliveService : Service() {
       nm.createNotificationChannel(NotificationChannel(channelId, "Downloads", NotificationManager.IMPORTANCE_LOW))
     }
     val thumb = intent?.getStringExtra("thumb")
-    val icon = resources.getIdentifier("ic_stat_pullr", "drawable", packageName).takeIf { it != 0 } ?: android.R.drawable.stat_sys_download
+    // Required by Android: a tiny glyph the system draws before the app name. Plain system arrow, not the logo, and no tint circle.
+    val icon = android.R.drawable.stat_sys_download
     fun build(bmp: Bitmap?): Notification {
       val builder = Notification.Builder(this, channelId)
         .setContentTitle(title)
         .setContentText(text)
         .setSmallIcon(icon)
-        .setColor(0xFF00C37A.toInt())
         .setOngoing(true)
         .setOnlyAlertOnce(true)
         .setShowWhen(false)

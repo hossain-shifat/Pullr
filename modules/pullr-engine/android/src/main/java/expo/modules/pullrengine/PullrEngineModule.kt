@@ -313,12 +313,12 @@ class PullrEngineModule : Module() {
             nm.createNotificationChannel(android.app.NotificationChannel(channelId, "Download events", android.app.NotificationManager.IMPORTANCE_HIGH))
           }
           val bmp = ThumbLoader.get(thumb)
-          val icon = ctx.resources.getIdentifier("ic_stat_pullr", "drawable", ctx.packageName).takeIf { it != 0 } ?: android.R.drawable.stat_sys_download_done
+          val icon = if (ok) android.R.drawable.stat_sys_download_done else android.R.drawable.stat_notify_error
           val open = Intent(Intent.ACTION_VIEW, Uri.parse("pullr://details/$id")).setPackage(ctx.packageName)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
           val pi = android.app.PendingIntent.getActivity(ctx, id.hashCode(), open, android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
           val b = android.app.Notification.Builder(ctx, channelId)
-                  .setSmallIcon(icon).setColor(if (ok) 0xFF00C37A.toInt() else 0xFFE5484D.toInt())
+                  .setSmallIcon(icon)
             .setAutoCancel(true).setContentIntent(pi)
             .setCategory(if (ok) android.app.Notification.CATEGORY_STATUS else android.app.Notification.CATEGORY_ERROR)
           val rv = NotifViews.build(ctx, title, body, bmp, null)

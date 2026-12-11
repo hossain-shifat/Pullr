@@ -1,7 +1,37 @@
 // Single source of truth for the in-app version. Bump on EVERY code change (also app.json + package.json).
-export const APP_VERSION = '2.6.8';
-export const BUILD = 30;
+export const APP_VERSION = '2.7.6';
+export const BUILD = 37;
 export const RELEASE_NOTES = [
+  { version: '2.7.6', notes: [
+    'Player: volume swipe on the left, brightness swipe on the right.',
+    'Player: seek bar is sliced by chapter, and the current chapter name sits in a rounded pill above the seek bar on the left.',
+  ] },
+  { version: '2.7.5', notes: [
+    'Player: the right-side swipe now changes the phone\'s real media volume, and the volume buttons show on the same bar.',
+  ] },
+  { version: '2.7.4', notes: [
+    'Player: brightness (left) and volume (right) bars appear only while you swipe, then fade. No dark overlay behind the controls.',
+    'Player: resumes where you stopped, pinch to switch Fit / Fill, tap the end time to show time remaining.',
+  ] },
+  { version: '2.7.3', notes: [
+    'Player rebuilt to the approved Foresty design: top bar, brightness and volume sliders either side, play cluster with chapter skip, seek bar with times, bottom control rows.',
+  ] },
+  { version: '2.7.2', notes: [
+    'Downloading: the downloaded size now keeps growing (1 MB, 2 MB … 1 GB, 1.1 GB). It uses yt-dlp\'s real stream size and never goes backwards, also when a progress line cannot be read.',
+  ] },
+  { version: '2.7.1', notes: [
+    'Downloading: time left now always shows a real value (estimated from the planned size or from progress).',
+    'Downloading card: speed shown once, time left on its own line.',
+    'Player: full-width seek bar, times above it with the current chapter name, full title, aligned controls, chapter list with frame previews.',
+    'Notification: plain status glyph before the app name, thumbnail on the left, thicker progress bar.',
+    'Home: failed cards now retry instead of pausing.',
+    'Advanced arguments: quick-add list limited to options that cannot clash with the download engine.',
+  ] },
+  { version: '2.7.0', notes: [
+    'New Foresty look: neumorphic dark and light themes, floating navbar, motion, Plus Jakarta Sans.',
+    'Downloads: new cards with size, speed, time left, resolution and length. Quality sheet has Video and Audio tabs.',
+    'New in-app player with gestures, chapters and landscape mode. Downloaded videos open in the app; Play with… opens another app.',
+  ] },
   { version: '2.6.8', notes: [
     'Downloading card: total is the real video size (video + audio). Audio-only size can no longer replace it when audio downloads first.',
   ] },

@@ -45,7 +45,7 @@ function ActiveList() {
       </View>
       {live.map((j) => (
         <ActiveCard key={j.id} job={j} onPress={() => router.navigate('/downloads')} onMenu={() => router.navigate('/downloads')}
-          onAction={() => jobAction(j.status === 'paused' ? 'resume' : 'pause', j.id)} />
+          onAction={() => jobAction(j.status === 'paused' ? 'resume' : (j.status === 'failed' || j.status === 'cancelled') ? 'retry' : 'pause', j.id)} />
       ))}
     </View>
   );

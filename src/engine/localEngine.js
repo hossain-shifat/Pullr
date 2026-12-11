@@ -102,7 +102,7 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     if (one.status === 'downloading' && one.progress > 0) {
       const size = fmtPair(one.downloaded, one.total);
       const eta = one.eta != null ? (one.eta < 60 ? `${one.eta}s left` : one.eta < 3600 ? `${Math.round(one.eta / 60)}m left` : `${(one.eta / 3600).toFixed(1)}h left`) : null;
-      text = [`${one.progress}%`, fmtSpeed(one.speed), size, eta].filter(Boolean).join(' · ');
+      text = [`${one.progress}%`, fmtSpeed(one.speed), eta, size].filter(Boolean).join(' · ');
       progress = live.length > 1 ? Math.round(live.reduce((a, j) => a + (j.progress || 0), 0) / live.length) : one.progress;
     } else text = { queued: 'Queued', preparing: 'Preparing…', downloading: 'Connecting…', merging: 'Merging…', embedding: 'Embedding chapters…', verifying: 'Verifying…' }[one.status] || 'Working…';
     return { title, text, progress, thumb: one.thumbnail || null };
@@ -203,7 +203,15 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     rt.lastBytes = j.downloaded; rt.lastTime = t; rt.speed = speed;
     j.speed = speed;
     // Time left from OUR totals (all streams) and the smoothed speed; yt-dlp's ETA only covers the current stream.
-    j.eta = speed > 0 && j.total && j.total > j.downloaded ? Math.max(1, Math.round((j.total - j.downloaded) / speed)) : null;
+    // Time left: real total first, then the planned size, then the pace of the percentage itself (never blank while a speed is known).
+    const tot = j.total || j.estSize;
+    let eta = speed > 0 && tot && tot > j.downloaded ? Math.max(1, Math.round((tot - j.downloaded) / speed)) : null;
+    if (eta == null && j.progress >= 1 && j.progress < 100) {
+      if (!rt.p0 || j.progress < rt.p0.p) rt.p0 = { t, p: j.progress };
+      const dp = j.progress - rt.p0.p; const dt = (t - rt.p0.t) / 1000;
+      if (dp >= 1 && dt >= 2) eta = Math.max(1, Math.round((dt / dp) * (100 - j.progress)));
+    }
+    j.eta = eta;
     persist(j);
     syncKeepAlive(false);
   }

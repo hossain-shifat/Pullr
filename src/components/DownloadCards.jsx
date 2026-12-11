@@ -58,7 +58,8 @@ export function ActiveCard({ job, onMenu, onAction, onPress }) {
   const stage = job.status === 'failed' ? 'Failed' : job.status === 'cancelled' ? 'Cancelled' : paused ? 'Paused' : downloading ? (speed || (job.progress > 0 ? 'Downloading' : 'Connecting…')) : STAGE_LABEL[job.status];
   const barColor = job.status === 'failed' ? colors.error : paused ? colors.muted : colors.primary;
   const bad = job.status === 'failed';
-  const detail = bad && job.error?.message ? job.error.message : eta || stage;
+  // Speed lives on the size row only. The last row is time left (or the state), never the speed again.
+  const detail = bad ? (job.error?.message || 'Failed') : paused ? 'Paused' : downloading ? (eta || 'Connecting…') : (STAGE_LABEL[job.status] || stage);
   return (
     <FadeIn><Pressable onPress={onPress} onLongPress={onMenu} delayLongPress={350} accessibilityRole="button" accessibilityHint="Long press for more actions"
       style={cardStyle(colors, bad ? colors.error : null)}>
@@ -97,6 +98,7 @@ export function DoneCard({ job, onMenu, onPress }) {
           <Chip tone={audio ? 'audio' : 'primary'} label={audio ? job.container || 'Audio' : jobRes(job) || job.container} style={chip} />
           {job.fileSize ? <Chip label={fmtBytes(job.fileSize)} style={chip} /> : null}
           {job.duration ? <Chip label={fmtDuration(job.duration)} style={chip} /> : null}
+          {job.chapters?.count > 0 ? <Chip tone="chapters" icon="bookmark" label={String(job.chapters.count)} style={chip} /> : null}
         </View>
         <Meta color={job.fileMissing ? colors.warning : null}>{job.fileMissing ? 'File missing' : fmtRelativeDay(job.completedAt)}</Meta>
       </View>

@@ -10,7 +10,7 @@ import { useLayout } from '../src/hooks/useLayout';
 import { useApp } from '../src/state/AppContext';
 import { useUi } from '../src/components/Shell';
 import { T, IconButton, EmptyDashed, Button, Chip, ProgressBar, SquareBtn, Sheet } from '../src/components/Ui';
-import { fmtBytes } from '../src/lib/format';
+import { fmtBytes, fmtDuration } from '../src/lib/format';
 import { ActiveCard, DoneCard } from '../src/components/DownloadCards';
 import { MenuSheet } from '../src/components/MenuSheet';
 import { PlayerModal } from '../src/components/PlayerModal';
@@ -98,6 +98,7 @@ export default function Downloads() {
   const [menu, setMenu] = useState(null);
   const [rename, setRename] = useState(null);
   const [player, setPlayer] = useState(null);
+  const [chapSheet, setChapSheet] = useState(null);
 
   const active = downloads.active.filter((j) => j.status !== 'cancelled' || true);
   const q = query.trim().toLowerCase();
@@ -133,7 +134,9 @@ export default function Downloads() {
   };
   const doneItems = (j) => [
     ...(j.hasFile ? [
-      { label: 'Play / Open with…', icon: 'play', onPress: () => run(openJobFile, j) },
+      { label: 'Play', icon: 'play', onPress: () => setPlayer(j) },
+      ...(j.chapters?.count > 0 ? [{ label: `Chapters (${j.chapters.count})`, icon: 'bookmark', onPress: () => setChapSheet(j) }] : []),
+      { label: 'Play with…', icon: 'external-link', onPress: () => run(openJobFile, j) },
       { label: 'Share', icon: 'share-2', onPress: () => run(shareJobFile, j) },
     ] : []),
     { label: 'Rename', icon: 'edit-2', onPress: () => setRename(j) },
@@ -167,7 +170,7 @@ export default function Downloads() {
               <Button label="Paste a link" onPress={() => router.navigate('/')} style={{ marginTop: 6, paddingHorizontal: 28 }} />
             </EmptyDashed>
           ) : <T color={colors.muted} style={{ textAlign: 'center', padding: 24 }}>No downloads match your filters.</T>
-        ) : shownDone.map((j) => <DoneCard key={j.id} job={j} onPress={() => (j.hasFile ? run(openJobFile, j) : router.push(`/details/${j.id}`))} onMenu={() => setMenu({ title: j.title, items: doneItems(j) })} />)}
+        ) : shownDone.map((j) => <DoneCard key={j.id} job={j} onPress={() => (j.hasFile ? setPlayer(j) : router.push(`/details/${j.id}`))} onMenu={() => setMenu({ title: j.title, items: doneItems(j) })} />)}
       </View>
     </View>
   );
@@ -210,6 +213,16 @@ export default function Downloads() {
       </ScrollView>
       <MenuSheet visible={!!menu} title={menu?.title} items={menu?.items || []} onClose={() => setMenu(null)} />
       <RenameModal key={rename?.id || 'none'} job={rename} onClose={() => setRename(null)} onSave={(t) => jobAction('rename', rename.id, t)} />
+      <Sheet visible={!!chapSheet} onClose={() => setChapSheet(null)} title="Chapters" subtitle={chapSheet?.title}>
+        {(chapSheet?.chapters?.list || []).map((c) => (
+          <Pressable key={`${c.startTime}-${c.title}`} accessibilityRole="button" onPress={() => { const j = chapSheet; setChapSheet(null); setPlayer({ ...j, startAt: c.startTime }); }}
+            style={({ pressed }) => ({ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, marginTop: 8, borderRadius: 14, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.base200, boxShadow: pressed ? colors.inset : colors.raised })}>
+            <Chip tone="chapters" label={fmtDuration(c.startTime)} />
+            <T size={type.option} weight="medium" numberOfLines={2} style={{ flex: 1 }}>{c.title}</T>
+            <Feather name="play" size={16} color={colors.primary} />
+          </Pressable>
+        ))}
+      </Sheet>
       <PlayerModal job={player} onClose={() => setPlayer(null)} />
     </View>
   );

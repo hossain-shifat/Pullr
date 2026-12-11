@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { ConfirmHost } from './ConfirmModal';
 import { LocationPrompt } from './LocationPrompt';
+import { PlayerProvider } from './PlayerModal';
 import { Animated, Easing, Pressable, TextInput, View } from 'react-native';
 import { AnimatedPressable, dur, dockHide, showDock, useSpring, usePressScale } from '../lib/motion';
 import { Feather } from '@expo/vector-icons';
@@ -236,6 +237,7 @@ export function AppShell() {
   const [addOpen, setAddOpen] = useState(false);
   return (
     <UiCtx.Provider value={{ openAddLinks: () => setAddOpen(true) }}>
+      <PlayerProvider>
       <View style={{ flex: 1, flexDirection: layout.phone ? 'column' : 'row', backgroundColor: colors.base100 }}>
         {layout.navMode === 'sidebar' ? <Sidebar /> : layout.navMode === 'rail' ? <Rail /> : null}
         <View style={{ flex: 1 }}>
@@ -249,6 +251,7 @@ export function AppShell() {
         <LocationPrompt />
       </View>
       <AddLinksModal visible={addOpen} onClose={() => setAddOpen(false)} />
+      </PlayerProvider>
     </UiCtx.Provider>
   );
 }
