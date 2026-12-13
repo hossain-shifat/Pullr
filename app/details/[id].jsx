@@ -10,7 +10,7 @@ import { sizes, type } from '../../src/theme/tokens';
 import { engine } from '../../src/engine';
 import { useApp } from '../../src/state/AppContext';
 import { T, Chip, Thumb, Card, Button, IconButton, ProgressBar, SquareBtn } from '../../src/components/Ui';
-import { jobRes, fmtBytes, fmtDuration, fmtEta, fmtSpeed, STAGE_LABEL, fmtPair } from '../../src/lib/format';
+import { jobRes, fmtBytes, fmtDone, fmtDuration, fmtEta, fmtSpeed, STAGE_LABEL } from '../../src/lib/format';
 import { PlayerModal } from '../../src/components/PlayerModal';
 import { ChapterTimeline, ChaptersSheet } from '../../src/components/MediaCard';
 import { openJobFile, shareJobFile } from '../../src/lib/fileActions';
@@ -30,29 +30,33 @@ function Section({ title, children, right }) {
   );
 }
 
-/** Label / value line inside a grouped card. */
+const well = (colors, size) => ({ width: size, height: size, borderRadius: size / 2, backgroundColor: colors.well, boxShadow: colors.inset, alignItems: 'center', justifyContent: 'center' });
+
+/** Label / value line inside a grouped card: icon in an inset well, fixed label column, value right-aligned. */
 function Line({ icon, label, value, last, selectable, onCopy }) {
   const { colors } = useTheme();
   if (value == null || value === '') return null;
   return (
-    <View style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: last ? 0 : 1, borderBottomColor: colors.line }}>
-      <Feather name={icon} size={16} color={colors.muted} />
-      <T size={type.body} color={colors.muted} style={{ width: 96 }}>{label}</T>
-      <T size={type.body} weight="medium" selectable={selectable} numberOfLines={onCopy ? 2 : undefined} style={{ flex: 1, textAlign: 'right' }}>{String(value)}</T>
-      {onCopy ? <IconButton name="copy" size={16} label={`Copy ${label}`} onPress={onCopy} style={{ width: 32, height: 32 }} /> : null}
+    <View style={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: last ? 0 : 1, borderBottomColor: colors.line }}>
+      <View style={well(colors, 30)}><Feather name={icon} size={14} color={colors.muted} /></View>
+      <T size={type.body} color={colors.muted} style={{ width: 92, marginLeft: 12 }}>{label}</T>
+      <T size={type.body} weight="medium" selectable={selectable} numberOfLines={onCopy ? 2 : 1} style={{ flex: 1, textAlign: 'right', marginLeft: 8 }}>{String(value)}</T>
+      {onCopy ? <IconButton name="copy" size={16} label={`Copy ${label}`} onPress={onCopy} style={{ width: 32, height: 32, marginLeft: 6 }} /> : null}
     </View>
   );
 }
 
-function Metric({ icon, label, value, border }) {
+/** Neumorphic stat tile: raised card, icon in an inset well, big value, small sub line. All tiles share one height so rows line up. */
+function Stat({ icon, label, value, sub, tone }) {
   const { colors } = useTheme();
   return (
-    <View style={{ flex: 1, alignItems: 'center', gap: 4, paddingVertical: 12, paddingHorizontal: 4, borderLeftWidth: border ? 1 : 0, borderLeftColor: colors.line }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-        <Feather name={icon} size={11} color={colors.muted} />
-        <T size={10} weight="semibold" color={colors.muted} style={{ letterSpacing: 0.8 }}>{label}</T>
+    <View style={{ flex: 1, minHeight: 100, justifyContent: 'center', gap: 4, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.base200, boxShadow: colors.raised }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <View style={well(colors, 24)}><Feather name={icon} size={12} color={tone || colors.muted} /></View>
+        <T size={type.label} weight="semibold" color={colors.muted} numberOfLines={1} style={{ letterSpacing: 0.8, flexShrink: 1 }}>{label}</T>
       </View>
-      <T size={type.option} weight="display" numberOfLines={1} style={{ fontVariant: ['tabular-nums'] }}>{value}</T>
+      <T size={19} weight="display" numberOfLines={1} adjustsFontSizeToFit style={{ fontVariant: ['tabular-nums'], lineHeight: 26, marginTop: 4 }}>{value}</T>
+      <T size={type.meta} color={colors.muted} numberOfLines={1} style={{ minHeight: 16 }}>{sub || ' '}</T>
     </View>
   );
 }
@@ -88,7 +92,9 @@ export default function Details() {
   const failed = status === 'failed' || status === 'cancelled';
   const isLive = LIVE.includes(status) || status === 'paused';
   const speed = status === 'downloading' ? fmtSpeed(job?.speed) : null;
-  const sizeTxt = fmtPair(job?.downloaded, job?.total) || '—';
+  const totalKnown = job?.total > 0;
+  const tot = totalKnown ? job.total : job?.estSize || null;
+  const left = tot ? Math.max(0, tot - (job?.downloaded || 0)) : null;
   const eta = status === 'downloading' ? fmtEta(job?.eta) : null;
   const tone = status === 'failed' ? colors.error : status === 'paused' ? colors.muted : colors.primary;
 
@@ -99,7 +105,7 @@ export default function Details() {
         <T size={type.page} weight="display" style={{ flex: 1 }}>Details</T>
       </View>
       {err ? <T color={colors.error} style={{ padding: 20 }}>{err}</T> : !job ? <T color={colors.muted} style={{ padding: 20 }}>Loading…</T> : (
-        <ScrollView dock contentContainerStyle={{ padding: 16, gap: 20, maxWidth: 760, width: '100%', alignSelf: 'center', paddingBottom: 130 + insets.bottom }}>
+        <ScrollView dock contentContainerStyle={{ padding: 16, gap: 24, maxWidth: 760, width: '100%', alignSelf: 'center', paddingBottom: 130 + insets.bottom }}>
           {/* hero */}
           <Card>
             <Thumb uri={job.thumbnail} width="100%" radius={0} style={{ aspectRatio: 16 / 9 }}>
@@ -119,28 +125,32 @@ export default function Details() {
           {/* live status */}
           {!done ? (
             <Card style={{ borderColor: status === 'failed' ? colors.error : colors.line }}>
-              <View style={{ padding: 16, gap: 12 }}>
+              <View style={{ padding: 16, gap: 14 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}>
                   <T size={32} weight="bold" style={{ lineHeight: 36, fontVariant: ['tabular-nums'] }}>{`${job.progress}%`}</T>
                   <Chip tone={status === 'failed' ? 'error' : status === 'paused' ? 'neutral' : 'primary'} label={STAGE_LABEL[status] || status} />
                 </View>
-                <ProgressBar value={job.progress} color={tone} height={8} />
-              </View>
-              <View style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: colors.line }}>
-                <Metric icon="arrow-down" label="SPEED" value={speed || '—'} />
-                <Metric icon="hard-drive" label="DOWNLOADED" value={sizeTxt} border />
-                <Metric icon="download" label="REMAINING" value={job.total > 0 ? (fmtBytes(Math.max(0, job.total - (job.downloaded || 0))) || '0 B') : '—'} border />
-                <Metric icon="clock" label="TIME LEFT" value={eta ? eta.replace(' left', '') : '—'} border />
-              </View>
-              {job.error?.message ? <View style={{ padding: 16, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.line, flexDirection: 'row', gap: 8 }}><Feather name="alert-circle" size={16} color={colors.error} style={{ marginTop: 2 }} /><T size={type.body} color={colors.error} style={{ flex: 1 }}>{job.error.message}</T></View> : null}
-              {(isLive || failed) ? (
-                <View style={{ flexDirection: 'row', gap: 8, padding: 16, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.line }}>
-                  {busy ? <Button label="Pause" icon="pause" variant="secondary" flex={1} onPress={() => jobAction('pause', id)} /> : null}
-                  {status === 'paused' ? <Button label="Resume" icon="play" flex={1} onPress={() => jobAction('resume', id)} /> : null}
-                  {failed ? <Button label="Retry" icon="refresh-cw" flex={1} onPress={() => jobAction('retry', id)} /> : null}
-                  {isLive ? <Button label="Cancel" icon="x" variant="secondary" flex={1} onPress={() => jobAction('cancel', id)} /> : null}
+                <ProgressBar value={job.progress} color={tone} height={10} />
+                <View style={{ gap: 12 }}>
+                  <View style={{ flexDirection: 'row', gap: 12 }}>
+                    <Stat icon="arrow-down" label="DOWNLOADED" value={fmtDone(job.downloaded)} sub={tot ? `of ${totalKnown ? '' : '~'}${fmtBytes(tot)}` : 'total not known yet'} />
+                    <Stat icon="download" label="REMAINING" value={left != null ? `${totalKnown ? '' : '~'}${fmtBytes(left)}` : '—'} sub={totalKnown ? 'still to download' : tot ? 'estimated' : 'size not known yet'} />
+                  </View>
+                  <View style={{ flexDirection: 'row', gap: 12 }}>
+                    <Stat icon="zap" label="SPEED" value={speed || '—'} sub={status === 'paused' ? 'paused' : speed ? 'right now' : null} />
+                    <Stat icon="clock" label="TIME LEFT" value={status === 'paused' ? 'Paused' : eta ? eta.replace(' left', '') : '—'} sub={eta ? 'estimated' : null} />
+                  </View>
                 </View>
-              ) : null}
+                {job.error?.message ? <View style={{ flexDirection: 'row', gap: 8 }}><Feather name="alert-circle" size={16} color={colors.error} style={{ marginTop: 2 }} /><T size={type.body} color={colors.error} style={{ flex: 1 }}>{job.error.message}</T></View> : null}
+                {(isLive || failed) ? (
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    {busy ? <Button label="Pause" icon="pause" variant="secondary" flex={1} onPress={() => jobAction('pause', id)} /> : null}
+                    {status === 'paused' ? <Button label="Resume" icon="play" flex={1} onPress={() => jobAction('resume', id)} /> : null}
+                    {failed ? <Button label="Retry" icon="refresh-cw" flex={1} onPress={() => jobAction('retry', id)} /> : null}
+                    {isLive ? <Button label="Cancel" icon="x" variant="secondary" flex={1} onPress={() => jobAction('cancel', id)} /> : null}
+                  </View>
+                ) : null}
+              </View>
             </Card>
           ) : null}
 
@@ -164,17 +174,22 @@ export default function Details() {
 
           {/* file */}
           <Section title="File">
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-              {[['Resolution', jobRes(job) || job.label], ['Format', job.container], ['Video', job.media?.videoCodec || job.vcodec], ['Audio', job.media?.audioCodec || job.acodec],
-                ['Size', job.fileSize ? fmtBytes(job.fileSize) : job.estSize ? `~${fmtBytes(job.estSize)}` : null], ['Length', job.duration ? fmtDuration(job.duration) : null]]
-                .filter(([, v]) => v).map(([k, v]) => (
-                  <View key={k} style={{ flexGrow: 1, flexBasis: '30%', padding: 10, gap: 2, borderRadius: 12, backgroundColor: colors.well, boxShadow: colors.inset }}>
-                    <T size={type.label} color={colors.muted}>{k}</T>
-                    <T size={13} weight="bold" numberOfLines={1}>{v}</T>
-                  </View>
-                ))}
-            </View>
-            {done ? <Card><Line icon="folder" label="Location" value={job.location || (job.kind === 'video' ? 'Movies/Pullr' : 'Music/Pullr')} last /></Card> : null}
+            {done ? (
+              <View style={{ flexDirection: 'row', gap: 12 }}>
+                <Stat icon="hard-drive" label="SIZE" value={job.fileSize ? fmtBytes(job.fileSize) : '—'} />
+                <Stat icon="clock" label="LENGTH" value={job.duration ? fmtDuration(job.duration) : '—'} />
+                <Stat icon="monitor" label="QUALITY" value={jobRes(job) || job.label || '—'} />
+              </View>
+            ) : null}
+            <Card>
+              <Line icon="film" label="Format" value={job.container} />
+              {!done ? <Line icon="monitor" label="Resolution" value={jobRes(job) || job.label} /> : null}
+              <Line icon="video" label="Video codec" value={job.media?.videoCodec || job.vcodec} />
+              <Line icon="volume-2" label="Audio codec" value={job.media?.audioCodec || job.acodec} />
+              {!done ? <Line icon="hard-drive" label="Size" value={job.estSize ? `~${fmtBytes(job.estSize)}` : null} /> : null}
+              {!done ? <Line icon="clock" label="Length" value={job.duration ? fmtDuration(job.duration) : null} /> : null}
+              {done ? <Line icon="folder" label="Location" value={job.location || (job.kind === 'video' ? 'Movies/Pullr' : 'Music/Pullr')} last /> : null}
+            </Card>
           </Section>
 
           {/* source */}
@@ -182,7 +197,7 @@ export default function Details() {
             <Card>
               <Line icon="globe" label="Platform" value={job.platform} />
               <Line icon="user" label="Channel" value={job.channel} />
-              <Line icon="calendar" label="Downloaded" value={job.completedAt ? new Date(job.completedAt).toLocaleString() : null} />
+              <Line icon="calendar" label="Completed" value={job.completedAt ? new Date(job.completedAt).toLocaleString() : null} />
               <Line icon="link" label="Link" value={job.url} last selectable onCopy={() => copy(job.url, 'Link')} />
             </Card>
           </Section>

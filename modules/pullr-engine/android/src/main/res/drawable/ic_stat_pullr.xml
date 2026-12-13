@@ -1,5 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status icon: white silhouette of the Pullr mark (P with pull arrow). System tints it. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <path android:fillColor="#FFFFFFFF" android:pathData="M11,3h2v8.2l2.8,-2.8 1.4,1.4L12,15 6.8,9.8l1.4,-1.4 2.8,2.8z"/>
-    <path android:fillColor="#FFFFFFFF" android:pathData="M5,17h14v2H5z"/>
+    android:width="24dp" android:height="24dp" android:viewportWidth="360" android:viewportHeight="360">
+    <group android:translateX="-80" android:translateY="-70">
+        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="44" android:strokeLineCap="round" android:strokeLineJoin="round"
+            android:pathData="M200,114 L200,398 M200,114 L290,114 A76,76 0 0 1 290,266 L200,266 M152,350 L200,398 L248,350" />
+    </group>
 </vector>

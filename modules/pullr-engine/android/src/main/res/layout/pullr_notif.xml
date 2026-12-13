@@ -1,24 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Pullr notification body (inside Android's DecoratedCustomViewStyle shell). Neumorphic panel, thumbnail left,
+     title, size / speed / time line, progress bar with percent. Colors follow system light/dark via values-night. Text is two fixed lines (size / speed + time) so narrow OEM shades never leave a dangling separator. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="wrap_content"
-    android:orientation="horizontal" android:gravity="center_vertical">
+    android:orientation="horizontal" android:gravity="center_vertical"
+    android:background="@drawable/pullr_notif_panel"
+    android:padding="10dp">
     <ImageView android:id="@+id/notif_thumb"
         android:layout_width="64dp" android:layout_height="40dp"
-        android:layout_marginEnd="12dp" android:scaleType="centerCrop" />
+        android:layout_marginEnd="10dp" android:padding="2dp"
+        android:background="@drawable/pullr_notif_thumb"
+        android:scaleType="centerCrop" />
     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
         android:layout_weight="1" android:orientation="vertical">
         <TextView android:id="@+id/notif_title"
-            style="@android:style/TextAppearance.Material.Notification.Title"
             android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:singleLine="true" android:ellipsize="end" />
+            android:maxLines="2" android:ellipsize="end"
+            android:textSize="14sp" android:textStyle="bold"
+            android:textColor="@color/pullr_n_text" />
         <TextView android:id="@+id/notif_text"
-            style="@android:style/TextAppearance.Material.Notification"
             android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:singleLine="true" android:ellipsize="end" />
-        <ProgressBar android:id="@+id/notif_bar"
-            style="?android:attr/progressBarStyleHorizontal"
-            android:layout_width="match_parent" android:layout_height="6dp"
-            android:progressDrawable="@drawable/pullr_notif_progress"
-            android:layout_marginTop="6dp" android:visibility="gone" />
+            android:maxLines="2" android:ellipsize="end"
+            android:textSize="12sp"
+            android:textColor="@color/pullr_n_muted" />
+        <LinearLayout android:id="@+id/notif_row"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="6dp" android:orientation="horizontal"
+            android:gravity="center_vertical" android:visibility="gone">
+            <ProgressBar android:id="@+id/notif_bar"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="0dp" android:layout_height="6dp" android:layout_weight="1"
+                android:progressDrawable="@drawable/pullr_notif_progress" />
+            <TextView android:id="@+id/notif_pct"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="6dp" android:minWidth="28dp" android:gravity="end"
+                android:singleLine="true" android:textSize="12sp" android:textStyle="bold"
+                android:textColor="@color/pullr_n_text" android:visibility="gone" />
+        </LinearLayout>
     </LinearLayout>
 </LinearLayout>

@@ -34,7 +34,13 @@ assert.equal(o.audio[2].size, 105000); // last resort: 70 kbps x 12 s (flagged e
 assert.equal(o.audio[2].sizeExact, false)
 { // pair formatting: own unit each, GB only from 1000 MB
   const { fmtPair } = await import('../src/lib/format.js');
-  assert.equal(fmtPair(412e6, 2.87e9), '412 MB / 2.9 GB'); assert.equal(fmtPair(1.5e9, 2.87e9), '1.5 GB / 2.9 GB'); assert.equal(fmtPair(5e6, null), '5 MB');
+  const { fmtBytes, fmtEta } = await import('../src/lib/format.js');
+  assert.equal(fmtPair(412e6, 2.87e9), '412 MB / 2.87 GB'); assert.equal(fmtPair(1.12e9, 6.9e9), '1.12 GB / 6.90 GB'); assert.equal(fmtPair(5e6, null), '5.0 MB');
+  // real sizes: 11 MB reads 11.0 MB (never 0.11), KB below 1 MB (never "0.01 MB"), GB with two decimals
+  assert.equal(fmtPair(11e6, 6.9e9), '11.0 MB / 6.90 GB'); assert.equal(fmtPair(340e3, 1.4e9), '340 KB / 1.40 GB'); assert.equal(fmtPair(2.4e6, 50e6), '2.4 MB / 50.0 MB');
+  assert.equal(fmtPair(0, 1.4e9), '0 B / 1.40 GB'); assert.equal(fmtPair(500e3, 800e3), '500 KB / 800 KB'); assert.equal(fmtPair(3000, null), '3 KB');
+  assert.equal(fmtBytes(999.6e6), '1.00 GB'); assert.equal(fmtBytes(99.96e6), '100 MB'); assert.equal(fmtBytes(999.6e3), '1.0 MB'); assert.equal(fmtBytes(1.126e9), '1.13 GB'); assert.equal(fmtBytes(150e9), '150.0 GB');
+  assert.equal(fmtEta(32 * 60 + 8), '32m 8s left'); assert.equal(fmtEta(3900), '1h 5m left'); assert.equal(fmtEta(59), '59s left'); assert.equal(fmtEta(90000), '1d 1h left'); assert.equal(fmtEta(null), null);
 }
 { // sizes: exact priority, no guesses, separate-stream sum, audio-only independent, resolution string
   const mk = (extra) => ({ duration: 600, formats: [

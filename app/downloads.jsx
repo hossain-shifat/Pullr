@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { Modal, Pressable, TextInput, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Pressable, TextInput, View } from 'react-native';
 import { Scroll as ScrollView } from '../src/lib/motion';
 import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -18,7 +18,8 @@ import { openJobFile, shareJobFile } from '../src/lib/fileActions';
 
 const DAY = 86400000;
 const SORTS = [['newest', 'Newest'], ['oldest', 'Oldest'], ['name', 'Name'], ['size', 'Size']];
-const TYPES = [['all', 'All'], ['video', 'Video'], ['audio', 'Audio']];
+const TABS = [['all', 'All'], ['video', 'Video'], ['audio', 'Audio'], ['active', 'Downloading']];
+const TAB_W = [1, 1, 1, 1.45]; // relative tab widths (Downloading is the longest label)
 const DATES = [['all', 'Any date'], ['today', 'Today'], ['week', '7 days'], ['month', '30 days']];
 
 function SectionHeader({ title, count, action, onAction }) {
@@ -89,30 +90,38 @@ export default function Downloads() {
   const { downloads, jobAction, query, setQuery, showToast, confirm } = useApp();
   const { openAddLinks } = useUi();
   const [searchOpen, setSearchOpen] = useState(false);
-  const [type_, setType] = useState('all');
+  const [page, setPage] = useState(0); // 0 All, 1 Video, 2 Audio, 3 Downloading
   const [fmt, setFmt] = useState('all');
   const [date, setDate] = useState('all');
   const [sort, setSort] = useState('newest');
   const [seeAll, setSeeAll] = useState(false);
-  const [tab, setTab] = useState('list');
   const [menu, setMenu] = useState(null);
   const [rename, setRename] = useState(null);
   const [player, setPlayer] = useState(null);
   const [chapSheet, setChapSheet] = useState(null);
+  const pagerRef = useRef(null);
+  const scrollX = useRef(new Animated.Value(0)).current;
+  const [pw, setPw] = useState(Math.max(1, layout.width)); // pager page width, measured
+  const [ph, setPh] = useState(0); // pager page height, measured
+  const [cw, setCw] = useState(Math.max(1, layout.width - 32)); // tab bar width, measured
 
   const active = downloads.active.filter((j) => j.status !== 'cancelled' || true);
   const q = query.trim().toLowerCase();
   const filteredActive = active.filter((j) => !q || j.title.toLowerCase().includes(q));
   const formats = useMemo(() => ['all', ...new Set(downloads.completed.map((j) => j.container))], [downloads.completed]);
-  const done = useMemo(() => {
+  const filtered = !!q || fmt !== 'all' || date !== 'all';
+  const doneBy = useMemo(() => {
     const now = Date.now();
-    let l = downloads.completed.filter((j) => (!q || j.title.toLowerCase().includes(q)) && (type_ === 'all' || j.kind === type_) && (fmt === 'all' || j.container === fmt));
-    if (date !== 'all') { const span = date === 'today' ? DAY : date === 'week' ? 7 * DAY : 30 * DAY; l = l.filter((j) => now - j.completedAt <= span); }
-    const by = { newest: (a, b) => b.completedAt - a.completedAt, oldest: (a, b) => a.completedAt - b.completedAt, name: (a, b) => a.title.localeCompare(b.title), size: (a, b) => (b.fileSize || 0) - (a.fileSize || 0) };
-    return l.sort(by[sort]);
-  }, [downloads.completed, q, type_, fmt, date, sort]);
-  const collapsed = !seeAll && !q && type_ === 'all' && fmt === 'all' && date === 'all';
-  const shownDone = collapsed ? done.slice(0, 5) : done;
+    const by = { newest: (x, y) => y.completedAt - x.completedAt, oldest: (x, y) => x.completedAt - y.completedAt, name: (x, y) => x.title.localeCompare(y.title), size: (x, y) => (y.fileSize || 0) - (x.fileSize || 0) };
+    const span = date === 'today' ? DAY : date === 'week' ? 7 * DAY : 30 * DAY;
+    const out = {};
+    for (const k of ['all', 'video', 'audio']) {
+      let l = downloads.completed.filter((j) => (!q || j.title.toLowerCase().includes(q)) && (k === 'all' || j.kind === k) && (fmt === 'all' || j.container === fmt));
+      if (date !== 'all') l = l.filter((j) => now - j.completedAt <= span);
+      out[k] = l.sort(by[sort]);
+    }
+    return out;
+  }, [downloads.completed, q, fmt, date, sort]);
   const running = active.filter((j) => ['queued', 'preparing', 'downloading'].includes(j.status));
 
   const run = async (fn, job) => { try { await fn(job); } catch (e) { showToast(e.message || 'Action failed', 'error'); } };
@@ -157,21 +166,58 @@ export default function Downloads() {
       </View>
     </View>
   );
-  const DoneList = (
-    <View>
-      <SectionHeader title="Downloaded" count={downloads.completed.length} action={done.length > 5 ? (collapsed ? 'See all' : 'Show less') : null} onAction={() => setSeeAll((s) => !s)} />
-      <View style={{ padding: 4 }}>
-        {shownDone.length === 0 ? (
-          empty || !downloads.completed.length ? (
-            <EmptyDashed style={{ padding: 28, margin: 4, gap: 10 }}>
-              <View style={{ width: 72, height: 72, borderRadius: 16, backgroundColor: colors.base300, alignItems: 'center', justifyContent: 'center' }}><Feather name="download" size={36} color={colors.primary} /></View>
-              <T size={type.sheet} weight="semibold" style={{ marginTop: 6 }}>Nothing downloaded yet</T>
-              <T color={colors.muted} style={{ textAlign: 'center', maxWidth: 280 }}>Share a video link to Pullr or paste one on Home to get started.</T>
-              <Button label="Paste a link" onPress={() => router.navigate('/')} style={{ marginTop: 6, paddingHorizontal: 28 }} />
-            </EmptyDashed>
-          ) : <T color={colors.muted} style={{ textAlign: 'center', padding: 24 }}>No downloads match your filters.</T>
-        ) : shownDone.map((j) => <DoneCard key={j.id} job={j} onPress={() => (j.hasFile ? setPlayer(j) : router.push(`/details/${j.id}`))} onMenu={() => setMenu({ title: j.title, items: doneItems(j) })} />)}
+  const renderDone = (key) => {
+    const done = doneBy[key];
+    const collapsed = key === 'all' && !seeAll && !filtered;
+    const shownDone = collapsed ? done.slice(0, 5) : done;
+    const title = key === 'video' ? 'Video' : key === 'audio' ? 'Audio' : 'Downloaded';
+    const count = key === 'all' ? downloads.completed.length : downloads.completed.filter((j) => j.kind === key).length;
+    return (
+      <View>
+        <SectionHeader title={title} count={count} action={key === 'all' && done.length > 5 ? (collapsed ? 'See all' : 'Show less') : null} onAction={() => setSeeAll((v) => !v)} />
+        <View style={{ padding: 4 }}>
+          {shownDone.length === 0 ? (
+            !downloads.completed.length ? (
+              <EmptyDashed style={{ padding: 28, margin: 4, gap: 10 }}>
+                <View style={{ width: 72, height: 72, borderRadius: 16, backgroundColor: colors.base300, alignItems: 'center', justifyContent: 'center' }}><Feather name="download" size={36} color={colors.primary} /></View>
+                <T size={type.sheet} weight="semibold" style={{ marginTop: 6 }}>Nothing downloaded yet</T>
+                <T color={colors.muted} style={{ textAlign: 'center', maxWidth: 280 }}>Share a video link to Pullr or paste one on Home to get started.</T>
+                <Button label="Paste a link" onPress={() => router.navigate('/')} style={{ marginTop: 6, paddingHorizontal: 28 }} />
+              </EmptyDashed>
+            ) : filtered ? <T color={colors.muted} style={{ textAlign: 'center', padding: 24 }}>No downloads match your filters.</T>
+              : <T color={colors.muted} style={{ textAlign: 'center', padding: 24 }}>{`No ${key} downloads yet.`}</T>
+          ) : shownDone.map((j) => <DoneCard key={j.id} job={j} onPress={() => (j.hasFile ? setPlayer(j) : router.push(`/details/${j.id}`))} onMenu={() => setMenu({ title: j.title, items: doneItems(j) })} />)}
+        </View>
       </View>
+    );
+  };
+
+  // ---- swipeable tabs: one horizontal pager, the tab bar follows the finger (native-driven, no jank) ----
+  const goTo = (i) => { setPage(i); pagerRef.current?.scrollTo({ x: i * pw, animated: !twoCol }); };
+  const onPagerEnd = (e) => { const i = Math.max(0, Math.min(TABS.length - 1, Math.round(e.nativeEvent.contentOffset.x / pw))); if (i !== page) setPage(i); };
+  useEffect(() => { if (!twoCol) pagerRef.current?.scrollTo({ x: page * pw, animated: false }); }, [pw]); // eslint-disable-line react-hooks/exhaustive-deps (keep the page after rotation / resize)
+  const wSum = TAB_W.reduce((a, b) => a + b, 0);
+  const tabX = TAB_W.map((w, i) => ((TAB_W.slice(0, i).reduce((a, b) => a + b, 0) + w / 2) / wSum) * cw); // tab centers
+  const tabIn = TABS.map((_, i) => i * pw);
+  const barW = TAB_W.map((w) => (w / wSum) * cw - 20);
+  const typeKey = TABS[page][0] === 'active' ? 'all' : TABS[page][0];
+  const tabsBar = (
+    <View onLayout={(e) => setCw(Math.max(1, e.nativeEvent.layout.width))} style={{ marginHorizontal: 16, flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: colors.line }}>
+      {TABS.map(([k, l], i) => {
+        const label = k === 'active' && active.length ? `${l} ${active.length}` : l;
+        const on = twoCol ? (page === i ? 1 : 0) : scrollX.interpolate({ inputRange: tabIn, outputRange: tabIn.map((_, j) => (j === i ? 1 : 0)), extrapolate: 'clamp' });
+        return (
+          <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: page === i }} onPress={() => goTo(i)} style={{ flex: TAB_W[i], height: 46, alignItems: 'center', justifyContent: 'center' }}>
+            <T size={type.body + 1} weight="medium" color={colors.muted} numberOfLines={1}>{label}</T>
+            <Animated.View pointerEvents="none" style={{ position: 'absolute', opacity: on }}><T size={type.body + 1} weight="bold" color={colors.text} numberOfLines={1}>{label}</T></Animated.View>
+          </Pressable>
+        );
+      })}
+      {twoCol ? null : (
+        <Animated.View pointerEvents="none" style={{ position: 'absolute', bottom: -1, left: cw / 2 - 50, width: 100, height: 3, borderRadius: 2, backgroundColor: colors.primary,
+          transform: [{ translateX: scrollX.interpolate({ inputRange: tabIn, outputRange: tabX.map((x) => x - cw / 2), extrapolate: 'clamp' }) }, { scaleX: scrollX.interpolate({ inputRange: tabIn, outputRange: barW.map((w) => Math.max(8, w) / 100), extrapolate: 'clamp' }) }] }} />
+      )}
+      {twoCol && page >= 0 ? <View pointerEvents="none" style={{ position: 'absolute', bottom: -1, height: 3, borderRadius: 2, backgroundColor: colors.primary, left: tabX[page] - barW[page] / 2, width: barW[page] }} /> : null}
     </View>
   );
 
@@ -187,13 +233,7 @@ export default function Downloads() {
         </View>
       ) : null}
       <StorageSummary />
-      <View style={{ marginHorizontal: 16, flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: colors.line }}>
-        {[['all', 'All'], ['video', 'Video'], ['audio', 'Audio'], ['active', `Downloading${active.length ? ' ' + active.length : ''}`]].map(([k, l]) => { const on = (k === 'active' ? tab === 'active' : tab !== 'active' && type_ === k); return (
-          <Pressable key={k} accessibilityRole="button" onPress={() => { if (k === 'active') setTab('active'); else { setTab('list'); setType(k); } }} style={{ flex: k === 'active' ? 1.6 : 1, height: 46, alignItems: 'center', justifyContent: 'center' }}>
-            <T size={type.body + 1} weight={on ? 'bold' : 'medium'} color={on ? colors.text : colors.muted} numberOfLines={1}>{l}</T>
-            {on ? <View style={{ position: 'absolute', bottom: -1, left: 8, right: 8, height: 3, borderRadius: 2, backgroundColor: colors.primary }} /> : null}
-          </Pressable>); })}
-      </View>
+      {tabsBar}
       {(searchOpen || !layout.phone) ? (
         <View style={{ paddingHorizontal: 16, paddingBottom: 8, gap: 8, paddingTop: layout.phone ? 0 : 12 }}>
           {layout.phone ? (
@@ -208,9 +248,25 @@ export default function Downloads() {
           <FilterRow label="SORT" options={SORTS} value={sort} onChange={setSort} />
         </View>
       ) : null}
-      <ScrollView dock contentContainerStyle={{ paddingBottom: 130 }}>
-        {twoCol ? <View style={{ flexDirection: 'row', gap: 16, paddingHorizontal: 16 }}><View style={{ flex: 1 }}>{ActiveList}</View><View style={{ flex: 1 }}>{DoneList}</View></View> : tab === 'active' ? ActiveList : <>{active.length && type_ === 'all' ? ActiveList : null}{DoneList}</>}
-      </ScrollView>
+      {twoCol ? (
+        <ScrollView dock contentContainerStyle={{ paddingBottom: 130 }}>
+          <View style={{ flexDirection: 'row', gap: 16, paddingHorizontal: 16 }}><View style={{ flex: 1 }}>{ActiveList}</View><View style={{ flex: 1 }}>{renderDone(typeKey)}</View></View>
+        </ScrollView>
+      ) : (
+        <View style={{ flex: 1 }} onLayout={(e) => { setPw(Math.max(1, e.nativeEvent.layout.width)); setPh(Math.round(e.nativeEvent.layout.height)); }}>
+          <Animated.ScrollView ref={pagerRef} horizontal pagingEnabled bounces={false} overScrollMode="never" showsHorizontalScrollIndicator={false} decelerationRate="fast"
+            scrollEventThrottle={16} onMomentumScrollEnd={onPagerEnd} onScrollEndDrag={(e) => { if (e.nativeEvent.velocity?.x === 0) onPagerEnd(e); }}
+            onScroll={Animated.event([{ nativeEvent: { contentOffset: { x: scrollX } } }], { useNativeDriver: true })}>
+            {[0, 1, 2, 3].map((i) => (
+              <View key={i} style={{ width: pw, height: ph || 400 }}>
+                <ScrollView dock nestedScrollEnabled contentContainerStyle={{ paddingBottom: 130 }}>
+                  {i === 3 ? ActiveList : i === 0 ? <>{active.length ? ActiveList : null}{renderDone('all')}</> : renderDone(i === 1 ? 'video' : 'audio')}
+                </ScrollView>
+              </View>
+            ))}
+          </Animated.ScrollView>
+        </View>
+      )}
       <MenuSheet visible={!!menu} title={menu?.title} items={menu?.items || []} onClose={() => setMenu(null)} />
       <RenameModal key={rename?.id || 'none'} job={rename} onClose={() => setRename(null)} onSave={(t) => jobAction('rename', rename.id, t)} />
       <Sheet visible={!!chapSheet} onClose={() => setChapSheet(null)} title="Chapters" subtitle={chapSheet?.title}>

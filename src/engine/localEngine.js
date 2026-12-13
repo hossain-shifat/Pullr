@@ -1,7 +1,7 @@
 import { buildOptions } from './lib/formats';
 import { buildCanonical, toFfmetadata, parseCommentChapters } from './lib/chapters';
 import { EngineError, classifyYtdlpError, errorDetail } from './lib/errors';
-import { fmtSpeed, fmtBytes, fmtPair } from '../lib/format';
+import { fmtSpeed, fmtBytes, fmtPair, fmtEta } from '../lib/format';
 import { parseUrlLite } from './lib/urlCheck';
 import { parseFfmpegInfo, compareChapters } from './lib/ffmpegParse';
 import { safeName, mimeFor, extOf } from './lib/names';
@@ -94,15 +94,15 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     if (jobListener && (status === 'completed' || status === 'failed')) { try { jobListener(status, { id: j.id, title: j.title, thumbnail: j.thumbnail || null, error: j.error || null }); } catch { /* ignore */ } }
     syncKeepAlive();
   }
-  /** Ongoing notification card: title, progress bar, "42% · 2.4 MB/s · 1.2 GB / 2.7 GB · 5m left". */
+  /** Ongoing notification card: title, "1.2 GB / 2.7 GB" then "2.4 MB/s · 5m left", progress bar (native draws the percent beside the bar). */
   function notifCard(live) {
     const one = live.find((j) => j.status === 'downloading') || live[0];
     const title = live.length > 1 ? `${live.length} downloads in progress` : one.title;
     let text; let progress = -1;
     if (one.status === 'downloading' && one.progress > 0) {
-      const size = fmtPair(one.downloaded, one.total);
-      const eta = one.eta != null ? (one.eta < 60 ? `${one.eta}s left` : one.eta < 3600 ? `${Math.round(one.eta / 60)}m left` : `${(one.eta / 3600).toFixed(1)}h left`) : null;
-      text = [`${one.progress}%`, fmtSpeed(one.speed), eta, size].filter(Boolean).join(' · ');
+      const size = (one.total ? fmtPair(one.downloaded, one.total) : one.estSize ? fmtPair(one.downloaded, one.estSize).replace(' / ', ' / ~') : fmtPair(one.downloaded, null));
+      const eta = fmtEta(one.eta);
+      text = [size, [fmtSpeed(one.speed), eta].filter(Boolean).join(' · ')].filter(Boolean).join('\n'); // two fixed lines: never wraps mid-line
       progress = live.length > 1 ? Math.round(live.reduce((a, j) => a + (j.progress || 0), 0) / live.length) : one.progress;
     } else text = { queued: 'Queued', preparing: 'Preparing…', downloading: 'Connecting…', merging: 'Merging…', embedding: 'Embedding chapters…', verifying: 'Verifying…' }[one.status] || 'Working…';
     return { title, text, progress, thumb: one.thumbnail || null };
@@ -144,9 +144,27 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
     return true;
   }
 
+  /** Bytes really on disk for this job (partial + finished stream files). yt-dlp's own numbers can describe one fragment or the wrong stream; the disk cannot lie. */
+  function probeDisk(j, rt) {
+    const t = now();
+    if (rt.diskBusy || t - (rt.diskAt || 0) < 700) return;
+    rt.diskBusy = true; rt.diskAt = t;
+    (async () => {
+      try {
+        let sum = 0;
+        for (const n of await fs.readDir(j.tmpDir)) {
+          if (/\.(ytdl|json|ffmeta|txt|jpe?g|png|webp|vtt|srt|description)$/i.test(n)) continue;
+          sum += (await fs.size(`${j.tmpDir}${n}`)) || 0;
+        }
+        rt.disk = sum; rt.diskFail = 0;
+      } catch { rt.diskFail = (rt.diskFail || 0) + 1; } finally { rt.diskBusy = false; }
+    })();
+  }
+
   function onProgress(ev) {
     const j = jobs.get(ev.id); const rt = running.get(ev.id);
     if (!j || !rt) return;
+    if (rt.maxDl == null) rt.maxDl = j.downloaded || 0; // resume: start from what was already saved
     const line = String(ev.line || '');
     rt.lastEvent = now();
     if (line && !/^\[download\]\s+[\d.]+%/.test(line)) { rt.tail.push(line.slice(0, 200)); if (rt.tail.length > 14) rt.tail.shift(); }
@@ -187,6 +205,11 @@ export function createLocalEngine({ native, fs, sql, now = () => Date.now(), uui
       j.downloaded = Math.round(rt.base + (pct / 100) * curTotal);
       if (!j.totalLocked) j.total = null; // never show a changing or guessed total
     }
+    // Downloaded bytes = what is really on disk (never decreases). Until the first disk read, keep the previous value instead of a derived guess.
+    probeDisk(j, rt);
+    if (rt.disk != null) j.downloaded = Math.max(rt.maxDl || 0, Math.min(j.total || Infinity, rt.disk));
+    else if ((rt.diskFail || 0) < 3) j.downloaded = rt.maxDl || 0;
+    rt.maxDl = j.downloaded;
     const lastStream = rt.streamIndex >= expected && pct >= 99.9;
     const cap = lastStream ? 100 : 99;
     // Percent of the WHOLE job (all streams). Unknown total: use the stream-weighted percent.

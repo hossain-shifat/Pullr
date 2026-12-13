@@ -1,10 +1,16 @@
 export function fmtBytes(n) {
   if (n == null || !Number.isFinite(n)) return null;
   // Decimal units (1 GB = 1000 MB) like Android's Files app, so sizes match what the phone shows.
-  if (n >= 1e9) return `${(n / 1e9).toFixed(n >= 10e9 ? 0 : 1)} GB`;
-  if (n >= 1e6) return `${Math.round(n / 1e6)} MB`;
-  if (n >= 1e3) return `${Math.round(n / 1e3)} KB`;
-  return `${n} B`;
+  // B / KB whole, MB one decimal up to 100 MB then whole, GB always two decimals ("1.12 GB"). Thresholds sit just below
+  // the next unit so a rounded value never reads "1000 MB" or "100.0 MB".
+  const v = Math.max(0, n);
+  if (v >= 1e12) return `${(v / 1e12).toFixed(2)} TB`;
+  if (v >= 99.95e9) return `${(v / 1e9).toFixed(1)} GB`;
+  if (v >= 999.5e6) return `${(v / 1e9).toFixed(2)} GB`;
+  if (v >= 99.95e6) return `${Math.round(v / 1e6)} MB`;
+  if (v >= 999.5e3) return `${(v / 1e6).toFixed(1)} MB`;
+  if (v >= 999.5) return `${Math.round(v / 1e3)} KB`;
+  return `${Math.round(v)} B`;
 }
 /** Estimated sizes get "~". Unknown stays unknown: never invented. */
 export const fmtEst = (n) => (n == null ? null : `~${fmtBytes(n)}`);
@@ -25,7 +31,14 @@ export function fmtSpeed(bps) {
   if (bps >= 1024 ** 2) return `${(bps / 1024 ** 2).toFixed(1)} MB/s`;
   return `${Math.max(1, Math.round(bps / 1024))} KB/s`;
 }
-export function fmtEta(s) { if (s == null) return null; if (s < 60) return `${s}s left`; if (s < 3600) { const m = Math.floor(s / 60); const r = s % 60; return r ? `${m}m ${r}s left` : `${m}m left`; } return `${(s / 3600).toFixed(1)}h left`; }
+export function fmtEta(s) {
+  if (s == null || !Number.isFinite(s) || s < 0) return null;
+  const t = Math.max(1, Math.round(s));
+  if (t < 60) return `${t}s left`;
+  if (t < 3600) { const m = Math.floor(t / 60); const r = t % 60; return r ? `${m}m ${r}s left` : `${m}m left`; }
+  if (t < 86400) { const h = Math.floor(t / 3600); const m = Math.floor((t % 3600) / 60); return m ? `${h}h ${m}m left` : `${h}h left`; }
+  const d = Math.floor(t / 86400); const h = Math.floor((t % 86400) / 3600); return h ? `${d}d ${h}h left` : `${d}d left`;
+}
 export function fmtViews(n) {
   if (n == null) return null;
   if (n >= 1e9) return `${(n / 1e9).toFixed(1)}B views`;
@@ -48,14 +61,14 @@ export const STAGE_LABEL = {
   paused: 'Paused', cancelled: 'Cancelled', failed: 'Failed',
 };
 
-/** "850 MB / 2.9 GB": each value in its own natural unit (MB until it reaches 1000 MB, then GB). */
+/** Downloaded-so-far: the same formatter as totals, so "11.4 MB / 52.3 MB" and "1.12 GB / 6.90 GB" always read in matching style. */
+export const fmtDone = (n) => fmtBytes(Math.max(0, n || 0)) || '0 B';
+
+/** "850 MB / 2.90 GB": real downloaded bytes over the total. No total -> just the downloaded amount (or null at 0). */
 export function fmtPair(done, total) {
   const d = Math.max(0, done || 0);
-  if (!total || !Number.isFinite(total)) return d ? fmtBytes(d) : null;
-  const dn = Math.min(d, total);
-  // Never a KB value next to an MB/GB total (it looked like a wrong size): below 1 MB show "1 MB" (0 MB when nothing yet).
-  const left = total >= 1e6 && dn < 1e6 ? `${dn > 0 ? 1 : 0} MB` : fmtBytes(dn) || '0 B';
-  return `${left} / ${fmtBytes(total)}`;
+  if (!total || !Number.isFinite(total)) return d ? fmtDone(d) : null;
+  return `${fmtDone(Math.min(d, total))} / ${fmtBytes(total)}`;
 }
 
 /** Resolution class from real pixel size: short side (1920x1080 -> '1080p'). */

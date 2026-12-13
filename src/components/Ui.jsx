@@ -87,7 +87,7 @@ export function ProgressBar({ value = 0, color, height = 4, indeterminate }) {
   const { colors } = useTheme();
   const w = useEased(Math.max(0, Math.min(100, indeterminate ? 30 : value)), 400);
   return (
-    <View style={{ height, borderRadius: height / 2, backgroundColor: colors.well, overflow: 'hidden' }}>
+    <View style={{ height, borderRadius: height / 2, backgroundColor: colors.well, boxShadow: colors.inset, overflow: 'hidden' }}>
       <Animated.View style={{ height, width: w.interpolate({ inputRange: [0, 100], outputRange: ['0%', '100%'] }), backgroundColor: color || colors.primary, borderRadius: height / 2 }} />
     </View>
   );

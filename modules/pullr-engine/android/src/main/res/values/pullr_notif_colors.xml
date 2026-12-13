@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pullr notification panel, light (Pale Fern). Night variant in values-night. Used only by the notification layout/drawables. -->
+<resources>
+    <color name="pullr_n_panel">#DCE7D9</color>
+    <color name="pullr_n_hi">#F3FAF0</color>
+    <color name="pullr_n_lo">#B3C4AF</color>
+    <color name="pullr_n_text">#10231A</color>
+    <color name="pullr_n_muted">#47604F</color>
+    <color name="pullr_n_accent">#1B5E3A</color>
+</resources>

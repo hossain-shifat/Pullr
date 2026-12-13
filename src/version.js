@@ -1,7 +1,25 @@
 // Single source of truth for the in-app version. Bump on EVERY code change (also app.json + package.json).
-export const APP_VERSION = '2.7.6';
-export const BUILD = 37;
+export const APP_VERSION = '2.7.10';
+export const BUILD = 41;
 export const RELEASE_NOTES = [
+  { version: '2.7.10', notes: [
+    'Fixed: downloaded size is now the real number of bytes on disk, so it can no longer show a wrong tiny value like 0.14 MB.',
+    'Sizes are shown cleanly: KB below 1 MB, MB with one decimal, GB with two decimals (1.12 GB). Time left reads 1h 5m, never 1.1h.',
+    'Details page: neumorphic tiles for downloaded, remaining, speed and time left. Remaining now shows an estimate instead of a dash while the exact total is unknown.',
+  ] },
+  { version: '2.7.9', notes: [
+    'Fixed: downloaded size no longer sticks at "1 MB". It shows the real amount (for example 0.34 MB, 61 MB, 1.2 GB).',
+    'Downloads page: swipe left and right between All, Video, Audio and Downloading. The tab line follows your finger.',
+    'Download details page redesigned: aligned stat grid (downloaded, remaining, speed, time left) and clean file and source sections.',
+  ] },
+  { version: '2.7.8', notes: [
+    'Notification: size on one line, speed and time left on the next, so nothing wraps mid-line. Long titles show on two lines. Percent sits closer to the bar.',
+  ] },
+  { version: '2.7.7', notes: [
+    'New app icon: a P with a pull arrow, deep forest plate with a lime mark.',
+    'Download notification: neumorphic panel (light and dark follow the phone), downloaded size / total size, speed, time left, and the percent beside the progress bar.',
+    'Notification status icon is now the Pullr mark. Downloads page is unchanged.',
+  ] },
   { version: '2.7.6', notes: [
     'Player: volume swipe on the left, brightness swipe on the right.',
     'Player: seek bar is sliced by chapter, and the current chapter name sits in a rounded pill above the seek bar on the left.',

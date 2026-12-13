@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pullr notification panel, dark (Soft Moss). -->
+<resources>
+    <color name="pullr_n_panel">#1E2B23</color>
+    <color name="pullr_n_hi">#2A3B30</color>
+    <color name="pullr_n_lo">#131C16</color>
+    <color name="pullr_n_text">#E8F0E6</color>
+    <color name="pullr_n_muted">#A9BDAB</color>
+    <color name="pullr_n_accent">#A8D878</color>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Raised neumorphic panel: light edge top-left, dark edge bottom-right, 2dp each. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:right="2dp" android:bottom="2dp">
+        <shape android:shape="rectangle"><corners android:radius="16dp" /><solid android:color="@color/pullr_n_hi" /></shape>
+    </item>
+    <item android:left="2dp" android:top="2dp">
+        <shape android:shape="rectangle"><corners android:radius="16dp" /><solid android:color="@color/pullr_n_lo" /></shape>
+    </item>
+    <item android:left="2dp" android:top="2dp" android:right="2dp" android:bottom="2dp">
+        <shape android:shape="rectangle"><corners android:radius="14dp" /><solid android:color="@color/pullr_n_panel" /></shape>
+    </item>
+</layer-list>
